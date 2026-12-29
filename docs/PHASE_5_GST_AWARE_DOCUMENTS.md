@@ -27,6 +27,8 @@ The server rejects clearly incompatible Indian document/registration combination
 - A foreign client address does not automatically qualify a supply as an export of services. Export conditions, LUT/bond or IGST-paid treatment, and evidence must be verified separately.
 - HSN/SAC classification and tax rates must be confirmed for the actual supply.
 - Reverse charge is recorded as a declaration; the app does not calculate the recipient's reverse-charge liability.
+- Export invoice classification is captured, but LUT/bond versus IGST-paid export execution, refund workflows and supporting-document validation are not automated yet.
+- E-invoicing IRN/QR generation, e-way bills, credit/debit notes, SEZ/deemed-export workflows and jurisdiction-specific VAT returns are not part of this milestone.
 - Existing issued documents retain NULL document classifications where historical facts were not captured. The app does not guess their past legal type.
 - This is operational software, not a tax-compliance certification or substitute for a Chartered Accountant's review.
 
