@@ -10,6 +10,32 @@ find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
 
 All PHP files must pass lint before browser testing.
 
+## Apply the password-security migration
+
+The team feature creates new accounts with a random one-time temporary password. Migration 002 adds a flag that forces the new member to replace it on first sign-in.
+
+First make a fresh database backup:
+
+```bash
+mysqldump -u freelanceos_user -p -h 127.0.0.1 freelanceos > ~/FreelanceOS-backups/freelanceos-before-phase1-migration002.sql
+```
+
+Then apply the migration once:
+
+```bash
+cd /home/FreelanceOS
+mysql -u freelanceos_user -p -h 127.0.0.1 freelanceos < database/migrations/002_forced_password_change.sql
+```
+
+Do not run this migration a second time. Confirm it was recorded:
+
+```sql
+USE freelanceos;
+SELECT version, applied_at FROM schema_migrations ORDER BY applied_at;
+SHOW COLUMNS FROM users LIKE 'must_change_password';
+```
+
+
 ## Test as the workspace owner
 
 1. Sign in with the existing owner account.
