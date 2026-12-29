@@ -33,7 +33,7 @@ The shared implementation is includes/billing.php. Both quotations.php and invoi
 
 Migration 006 adds tax_inclusive to quotations and invoices, and tax_component to quotation and invoice line items.
 
-Existing documents keep their recorded monetary totals and line amounts. If an older document has a tax-inclusive value in its business JSON snapshot, migration 006 copies it. If the historical mode is not available, the migration leaves it tax-exclusive rather than guessing. Existing generic tax line items receive OTHER as their component and are not recalculated.
+Existing documents keep their recorded monetary totals and line amounts. If an older document has a tax-inclusive value in its business JSON snapshot, migration 006 copies it. If the historical mode is not available, the migration leaves it NULL (unknown) rather than guessing. Existing generic tax line items receive OTHER as their component and are not recalculated.
 
 Quotation-to-invoice conversion copies the quotation's saved tax mode and line item tax component/rate/amounts.
 
