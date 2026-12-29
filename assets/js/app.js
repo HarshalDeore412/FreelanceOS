@@ -1,4 +1,16 @@
 document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('[data-copy-password]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const password = button.dataset.copyPassword || '';
+      try {
+        await navigator.clipboard.writeText(password);
+        button.textContent = 'Copied';
+      } catch (_) {
+        button.textContent = 'Copy unavailable — select the password above';
+      }
+    });
+  });
+
   document.querySelectorAll('[data-confirm]').forEach(el => {
     el.addEventListener('click', event => {
       if (!confirm(el.dataset.confirm || 'Are you sure?')) event.preventDefault();
