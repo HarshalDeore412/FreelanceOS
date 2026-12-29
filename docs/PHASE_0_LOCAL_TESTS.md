@@ -11,6 +11,7 @@ cd /home/FreelanceOS
 sudo service mysql start
 php -v
 php -m | grep -E 'PDO|pdo_mysql'
+find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
 php -S 127.0.0.1:8000
 ```
 
