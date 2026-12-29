@@ -63,6 +63,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   foreach($m['fields'] as $field=>$meta){
    $value=trim((string)($_POST[$field]??''));
    if($field==='gstin')$value=strtoupper($value);
+   if($field==='state_code' && strtoupper((string)($_POST['country_code']??'IN'))==='IN' && $value!=='' && !preg_match('/^[0-9]{2}$/',$value)){$error='For Indian clients, state code must be the two-digit GST state code.';break;}
+   if($field==='gstin' && $value!=='' && strtoupper((string)($_POST['country_code']??'IN'))==='IN' && (!preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/',$value) || (!empty($_POST['state_code']) && substr($value,0,2)!==trim((string)$_POST['state_code'])))){$error='Enter the recipient GSTIN in the correct 15-character format and matching state code.';break;}
    if(($meta[2]??false)===true && $value===''){$error=$meta[0].' is required.';break;}
    if($value==='')continue;
    if($field==='email' && !filter_var($value,FILTER_VALIDATE_EMAIL)){$error='Enter a valid email address.';break;}
