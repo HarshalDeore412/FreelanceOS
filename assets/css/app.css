@@ -231,3 +231,22 @@ tbody tr:hover{background:var(--surface-soft)}
  .header-actions{gap:7px}
  .header-actions .btn{font-size:11px;padding:9px 10px}
 }
+
+
+/* Dashboard finance breakdown and register search */
+.finance-copy{min-width:0;flex:1}
+.finance-currency-list{display:grid;gap:5px;margin:9px 0 7px}
+.finance-currency-list>div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.finance-currency-list strong{font-size:clamp(16px,1.45vw,21px);font-weight:760;letter-spacing:-.45px}
+.finance-currency-list small{font-size:10px;color:var(--muted);font-weight:700;letter-spacing:.5px}
+.finance-panel{gap:14px}
+.register-toolbar{display:flex;align-items:end;justify-content:space-between;gap:14px;margin:0 0 15px}
+.register-toolbar .field{flex:1;max-width:460px}
+.register-toolbar .field input{min-height:40px}
+.register-result-count{font-size:11px;color:var(--muted);white-space:nowrap;padding-bottom:10px}
+@media(max-width:700px){
+ .register-toolbar{align-items:stretch;flex-direction:column;gap:7px}
+ .register-toolbar .field{max-width:none}
+ .register-result-count{padding:0}
+ .finance-currency-list strong{font-size:16px}
+}
