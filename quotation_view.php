@@ -61,7 +61,7 @@ $clientAddress=array_filter([($client['address']??null),($client['email']??null)
 <a href="manage.php?module=tasks">☑ <span>Tasks</span></a>
 <a class="active" href="quotations.php">▧ <span>Quotations</span></a>
 <a href="invoices.php">▤ <span>Invoices</span></a>
-<a href="expenses.php">₹ <span>Expenses</span></a>
+<a href="expenses.php">₹ <span>Expenses</span></a><a href="reports.php">▥ <span>Reports</span></a>
 </nav>
 </aside>
 <main class="main">
