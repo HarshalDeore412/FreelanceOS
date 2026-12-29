@@ -48,7 +48,7 @@ $clientAddress=array_filter([($client['address']??null),($client['email']??null)
 @media(max-width:600px){.quotation-paper{padding:17px;margin:8px auto;border-radius:10px}.quotation-head{flex-direction:column}.quotation-meta{text-align:left;min-width:0}.quotation-parties{grid-template-columns:1fr;gap:18px;padding:20px 0}.quotation-bottom{justify-content:stretch}.quotation-totals{width:100%}.quotation-footer{align-items:flex-start;flex-direction:column;gap:5px}.quotation-footer div:last-child{text-align:left}.quotation-actions{align-items:flex-start}.quotation-actions-right{width:100%}}
 @media print{body{background:#fff!important}.sidebar,.topbar,.quotation-actions{display:none!important}.layout,.main{display:block!important;margin:0!important;padding:0!important;max-width:none!important}.quotation-paper{box-shadow:none;margin:0 auto;padding:0;border:0;border-radius:0;max-width:none}.quotation-table-wrap{overflow:visible;border:0}.quotation-table{min-width:0}.quotation-table th{background:#edf1f5!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}.quotation-extra section{break-inside:avoid}.quotation-footer{position:static}@page{size:A4;margin:16mm}}
 </style>
-</head>
+<script defer src="assets/js/app.js"></script></head>
 <body>
 <div class="layout">
 <aside class="sidebar">
