@@ -4,7 +4,32 @@ $id=filter_var($_GET['id']??null,FILTER_VALIDATE_INT);if(!$id){http_response_cod
 $workspaceId=current_workspace_id();$s=$pdo->prepare('SELECT * FROM invoices WHERE id=? AND workspace_id=?');$s->execute([$id,$workspaceId]);$inv=$s->fetch();if(!$inv){http_response_code(404);exit('Invoice not found.');}
 $error='';
 if($_SERVER['REQUEST_METHOD']==='POST'){verify_csrf();$action=(string)($_POST['action']??'');
- if($action==='payment'){require_permission('create');$amount=$_POST['amount']??'';$date=(string)($_POST['paid_on']??date('Y-m-d'));$method=trim((string)($_POST['method']??''));$reference=trim((string)($_POST['reference']??''));$notes=trim((string)($_POST['notes']??''));$sum=$pdo->prepare('SELECT COALESCE(SUM(amount),0) FROM payments WHERE invoice_id=? AND workspace_id=?');$sum->execute([$id,$workspaceId]);$paid=(float)$sum->fetchColumn();if(!is_numeric($amount)||(float)$amount<=0||!valid_date_or_empty($date)||$date==='')$error='Enter a valid payment amount and date.';elseif((float)$amount>round((float)$inv['grand_total']-$paid,2)+0.001)$error='Payment exceeds the outstanding balance.';else{$pdo->beginTransaction();try{$p=$pdo->prepare('INSERT INTO payments(workspace_id,invoice_id,amount,paid_on,method,reference,notes) VALUES(?,?,?,?,?,?,?)');$p->execute([$workspaceId,$id,round((float)$amount,2),$date,$method?:null,$reference?:null,$notes?:null]);$newPaid=$paid+round((float)$amount,2);$status=$newPaid+0.001>=(float)$inv['grand_total']?'paid':'partial';$pdo->prepare("UPDATE invoices SET status=? WHERE id=? AND workspace_id=? AND status<>'cancelled'")->execute([$status,$id,$workspaceId]);log_activity($pdo,'payment','invoice',$id,'Recorded payment for '.$inv['invoice_no'],['amount'=>round((float)$amount,2),'currency'=>$inv['currency']]);$pdo->commit();flash('Payment recorded.');header('Location: invoice_view.php?id='.$id);exit;}catch(Throwable $e){$pdo->rollBack();error_log('[FreelanceOS] Payment failed: '.$e->getMessage());$error='Could not record payment.';}}}
+ if($action==='payment'){
+  require_permission('create');
+  $amountRaw=$_POST['amount']??'';$date=(string)($_POST['paid_on']??date('Y-m-d'));
+  $method=trim((string)($_POST['method']??''));$reference=trim((string)($_POST['reference']??''));$notes=trim((string)($_POST['notes']??''));
+  if(!is_numeric($amountRaw)||(float)$amountRaw<=0||!valid_date_or_empty($date)||$date==='')$error='Enter a valid payment amount and date.';
+  else{
+   try{
+    $pdo->beginTransaction();
+    $locked=$pdo->prepare('SELECT grand_total,status,invoice_no FROM invoices WHERE id=? AND workspace_id=? FOR UPDATE');
+    $locked->execute([$id,$workspaceId]);$lockedInvoice=$locked->fetch();
+    if(!$lockedInvoice)throw new RuntimeException('Invoice not found.');
+    if(!in_array($lockedInvoice['status'],['sent','partial','overdue'],true))throw new RuntimeException('Payments can only be recorded against sent invoices.');
+    $sum=$pdo->prepare('SELECT COALESCE(SUM(amount),0) FROM payments WHERE invoice_id=? AND workspace_id=?');
+    $sum->execute([$id,$workspaceId]);$paidBefore=(float)$sum->fetchColumn();
+    $amount=round((float)$amountRaw,2);$outstanding=round((float)$lockedInvoice['grand_total']-$paidBefore,2);
+    if($amount<=0)throw new RuntimeException('Payment must be greater than zero.');
+    if($amount>$outstanding)throw new RuntimeException('Payment exceeds the outstanding balance of '.number_format(max(0,$outstanding),2).'.');
+    $p=$pdo->prepare('INSERT INTO payments(workspace_id,invoice_id,amount,paid_on,method,reference,notes) VALUES(?,?,?,?,?,?,?)');
+    $p->execute([$workspaceId,$id,$amount,$date,$method?:null,$reference?:null,$notes?:null]);
+    $newPaid=round($paidBefore+$amount,2);$status=$newPaid+0.001>=(float)$lockedInvoice['grand_total']?'paid':'partial';
+    $pdo->prepare('UPDATE invoices SET status=? WHERE id=? AND workspace_id=?')->execute([$status,$id,$workspaceId]);
+    log_activity($pdo,'payment','invoice',$id,'Recorded payment for '.$lockedInvoice['invoice_no'],['amount'=>$amount,'currency'=>$inv['currency']]);
+    $pdo->commit();flash('Payment recorded.');header('Location: invoice_view.php?id='.$id);exit;
+   }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();error_log('[FreelanceOS] Payment failed: '.$e->getMessage());$error=$e instanceof RuntimeException?$e->getMessage():'Could not record payment.';}
+  }
+ }
  elseif($action==='status'){require_permission('update');$status=(string)($_POST['status']??'');if(!in_array($status,['sent','cancelled'],true)||$inv['status']!=='draft')$error='Invalid invoice status change.';else{$pdo->prepare('UPDATE invoices SET status=? WHERE id=? AND workspace_id=?')->execute([$status,$id,$workspaceId]);log_activity($pdo,'status_change','invoice',$id,'Changed invoice status to '.$status);flash('Invoice status updated.');header('Location: invoice_view.php?id='.$id);exit;}}
  else{http_response_code(400);exit('Unsupported action.');}
 }
