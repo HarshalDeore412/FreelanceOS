@@ -85,7 +85,7 @@ $clientAddress=array_filter([($client['address']??null),($client['email']??null)
 <?php if(!empty($business['legal_name'])&&($business['legal_name']??'')!==($business['display_name']??'')):?><p><?=qv($business['legal_name'])?></p><?php endif;?>
 <p><?=e(implode(', ',$addressParts))?></p>
 <p><?=qv($business['email']??null)?> · <?=qv($business['phone']??null)?></p>
-<?php if(!empty($business['gstin'])):?><p>GSTIN: <?=qv($business['gstin'])?></p><?php endif;?>
+<?php if(in_array(($business['tax_registration_type']??''),['regular','composition'],true)&&preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/',strtoupper((string)($business['gstin']??'')))):?><p>GSTIN: <?=qv(strtoupper($business['gstin']))?></p><?php elseif(($business['tax_registration_type']??'')==='other'&&!empty($business['gstin'])):?><p>Tax ID: <?=qv($business['gstin'])?></p><?php endif;?>
 </div>
 <div class="quotation-meta">
 <h2>QUOTATION</h2>
