@@ -38,3 +38,19 @@ This change is CSS and JavaScript only; it does not alter PHP business logic or 
 - Print an invoice and quotation; document sheets should remain white and print cleanly.
 
 Browser visual regression testing has not been run by the remote GitHub update; complete the manual checks locally.
+
+
+## Dashboard and register refinement
+
+- Dashboard received and outstanding balances are now grouped by invoice currency. INR, USD, GBP, EUR and AUD values are displayed separately and are never summed into a false combined total.
+- Outstanding balance uses issued invoice totals less recorded payments; draft and cancelled invoices are excluded from the issued total.
+- Leads, clients, projects and tasks registers now include an instant search across the newest 100 displayed records.
+- Register search announces the visible result count and provides a no-match state. It filters the current 100-record view; it is not a full-history database search.
+- Status values in those registers are presented as readable labels rather than raw underscore-separated values.
+
+## Additional manual checks
+
+- Create test invoices in at least two currencies and record payments in each; verify dashboard amounts remain separated by currency.
+- Check dashboard outstanding amounts after a partial payment, a fully paid invoice, a draft invoice and a cancelled invoice.
+- Search for a known lead/client/project/task and then search for a value with no matches; clear the search and confirm all current-view rows return.
+- Confirm status pills display readable labels such as “In progress” and “On hold”.
