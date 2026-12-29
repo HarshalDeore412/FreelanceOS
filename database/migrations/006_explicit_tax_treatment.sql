@@ -3,7 +3,7 @@
 USE freelanceos;
 
 ALTER TABLE quotations
-    ADD COLUMN tax_inclusive TINYINT(1) NOT NULL DEFAULT 0 AFTER currency;
+    ADD COLUMN tax_inclusive TINYINT(1) NULL DEFAULT NULL AFTER currency;
 
 ALTER TABLE invoices
     ADD COLUMN tax_inclusive TINYINT(1) NOT NULL DEFAULT 0 AFTER currency;
@@ -14,7 +14,7 @@ UPDATE quotations
 SET tax_inclusive = CASE
     WHEN JSON_VALID(business_snapshot) AND JSON_CONTAINS_PATH(business_snapshot, 'one', '$.tax_inclusive')
     THEN IF(JSON_UNQUOTE(JSON_EXTRACT(business_snapshot, '$.tax_inclusive')) IN ('1','true'), 1, 0)
-    ELSE 0
+    ELSE NULL
 END;
 
 UPDATE invoices
