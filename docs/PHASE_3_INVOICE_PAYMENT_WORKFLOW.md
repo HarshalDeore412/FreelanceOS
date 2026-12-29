@@ -41,3 +41,13 @@ The first application screens are now available:
 
 ### Local verification required
 Run PHP lint after pulling. Then test standalone invoice creation, accepted quote conversion, sequential numbering, partial payment, final payment, overpayment rejection, print layout and read-only permissions. Do not issue a real invoice until totals, tax and customer details are verified.
+
+
+## Invoice cancellation and quotation editing
+
+- An unpaid invoice can be cancelled while its status is Draft or Sent.
+- Cancellation is transactionally checked against payment records while the invoice row is locked. Invoices with any recorded payment, or with Partial/Paid/Overdue/Cancelled status, cannot be cancelled through this action.
+- Draft quotations can be edited from the quotation detail page using **Edit quotation**. Editing preserves the quotation number and recalculates all line and document totals using the shared billing calculation helper.
+- Editing refreshes the saved business/client snapshots to the details selected at edit time.
+- Sent, accepted, rejected and cancelled quotations are locked against editing to preserve issued/decision history.
+- Both actions use workspace scoping, permission checks, CSRF verification and activity logging.
