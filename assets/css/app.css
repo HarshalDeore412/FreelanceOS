@@ -250,3 +250,5 @@ tbody tr:hover{background:var(--surface-soft)}
  .register-result-count{padding:0}
  .finance-currency-list strong{font-size:16px}
 }
+
+[hidden]{display:none!important}
