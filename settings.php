@@ -1,0 +1,162 @@
+<?php
+require __DIR__ . '/includes/bootstrap.php';
+require_login();
+require_permission('manage_workspace');
+
+$workspaceId = current_workspace_id();
+$currencies = ['INR','USD','GBP','EUR','AUD'];
+$countries = ['IN'=>'India','US'=>'United States','GB'=>'United Kingdom','AU'=>'Australia','CA'=>'Canada','AE'=>'United Arab Emirates','SG'=>'Singapore','OTHER'=>'Other'];
+$taxTypes = ['unregistered'=>'Not registered','regular'=>'Regular','composition'=>'Composition','other'=>'Other'];
+$timezones = DateTimeZone::listIdentifiers();
+$error = '';
+
+$profileStmt = $pdo->prepare('SELECT * FROM business_profiles WHERE workspace_id=? LIMIT 1');
+$profileStmt->execute([$workspaceId]);
+$profile = $profileStmt->fetch();
+
+if (!$profile) {
+    $create = $pdo->prepare('INSERT INTO business_profiles (workspace_id,legal_name,display_name) VALUES (?,?,?)');
+    $create->execute([$workspaceId, (string)($_SESSION['workspace_name'] ?? ''), (string)($_SESSION['workspace_name'] ?? '')]);
+    $profileStmt->execute([$workspaceId]);
+    $profile = $profileStmt->fetch();
+}
+
+$taxStmt = $pdo->prepare('SELECT component_code,label,rate,is_active FROM business_tax_rates WHERE workspace_id=?');
+$taxStmt->execute([$workspaceId]);
+$taxRows = [];
+foreach ($taxStmt->fetchAll() as $taxRow) $taxRows[$taxRow['component_code']] = $taxRow;
+$taxDefinitions = [
+    'CGST' => 'Central GST (CGST)',
+    'SGST' => 'State GST (SGST)',
+    'IGST' => 'Integrated GST (IGST)',
+    'VAT' => 'VAT',
+    'OTHER' => 'Other tax'
+];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verify_csrf();
+    $data = [
+        'legal_name' => trim((string)($_POST['legal_name'] ?? '')),
+        'display_name' => trim((string)($_POST['display_name'] ?? '')),
+        'email' => trim((string)($_POST['email'] ?? '')),
+        'phone' => trim((string)($_POST['phone'] ?? '')),
+        'website' => trim((string)($_POST['website'] ?? '')),
+        'address_line1' => trim((string)($_POST['address_line1'] ?? '')),
+        'address_line2' => trim((string)($_POST['address_line2'] ?? '')),
+        'city' => trim((string)($_POST['city'] ?? '')),
+        'state_region' => trim((string)($_POST['state_region'] ?? '')),
+        'state_code' => strtoupper(trim((string)($_POST['state_code'] ?? ''))),
+        'postal_code' => trim((string)($_POST['postal_code'] ?? '')),
+        'country_code' => (string)($_POST['country_code'] ?? 'IN'),
+        'gstin' => strtoupper(trim((string)($_POST['gstin'] ?? ''))),
+        'pan' => strtoupper(trim((string)($_POST['pan'] ?? ''))),
+        'tax_registration_type' => (string)($_POST['tax_registration_type'] ?? 'unregistered'),
+        'default_currency' => (string)($_POST['default_currency'] ?? 'INR'),
+        'reporting_currency' => (string)($_POST['reporting_currency'] ?? 'INR'),
+        'timezone' => (string)($_POST['timezone'] ?? 'Asia/Kolkata'),
+        'financial_year_start_month' => filter_var($_POST['financial_year_start_month'] ?? 4, FILTER_VALIDATE_INT),
+        'financial_year_start_day' => filter_var($_POST['financial_year_start_day'] ?? 1, FILTER_VALIDATE_INT),
+        'invoice_prefix' => strtoupper(trim((string)($_POST['invoice_prefix'] ?? 'INV'))),
+        'next_invoice_number' => filter_var($_POST['next_invoice_number'] ?? 1, FILTER_VALIDATE_INT),
+        'quotation_prefix' => strtoupper(trim((string)($_POST['quotation_prefix'] ?? 'QUO'))),
+        'next_quotation_number' => filter_var($_POST['next_quotation_number'] ?? 1, FILTER_VALIDATE_INT),
+        'default_payment_terms_days' => filter_var($_POST['default_payment_terms_days'] ?? 15, FILTER_VALIDATE_INT),
+        'default_tax_inclusive' => isset($_POST['default_tax_inclusive']) ? 1 : 0,
+    ];
+
+    if ($data['legal_name'] === '' || $data['display_name'] === '') $error = 'Legal name and display name are required.';
+    elseif (strlen($data['legal_name']) > 180 || strlen($data['display_name']) > 180) $error = 'Business names must be 180 characters or fewer.';
+    elseif ($data['email'] !== '' && !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) $error = 'Enter a valid business email address.';
+    elseif ($data['website'] !== '' && (!filter_var($data['website'], FILTER_VALIDATE_URL) || !in_array(strtolower((string)parse_url($data['website'], PHP_URL_SCHEME)), ['http','https'], true))) $error = 'Website must be a valid http or https URL.';
+    elseif (!isset($countries[$data['country_code']])) $error = 'Choose a supported country.';
+    elseif (!in_array($data['tax_registration_type'], array_keys($taxTypes), true)) $error = 'Choose a valid tax registration type.';
+    elseif (!in_array($data['default_currency'], $currencies, true) || !in_array($data['reporting_currency'], $currencies, true)) $error = 'Choose a supported currency.';
+    elseif (!in_array($data['timezone'], $timezones, true)) $error = 'Choose a valid timezone.';
+    elseif ($data['financial_year_start_month'] === false || $data['financial_year_start_month'] < 1 || $data['financial_year_start_month'] > 12) $error = 'Financial year start month must be between 1 and 12.';
+    elseif ($data['financial_year_start_day'] === false || $data['financial_year_start_day'] < 1 || $data['financial_year_start_day'] > 31) $error = 'Financial year start day must be between 1 and 31.';
+    elseif ($data['next_invoice_number'] === false || $data['next_invoice_number'] < 1 || $data['next_quotation_number'] === false || $data['next_quotation_number'] < 1) $error = 'Document sequence numbers must be positive whole numbers.';
+    elseif ($data['default_payment_terms_days'] === false || $data['default_payment_terms_days'] > 365) $error = 'Payment terms must be between 0 and 365 days.';
+    elseif ($data['invoice_prefix'] === '' || strlen($data['invoice_prefix']) > 20 || !preg_match('/^[A-Z0-9-]+$/', $data['invoice_prefix'])) $error = 'Invoice prefix may contain only letters, numbers and hyphens (up to 20 characters).';
+    elseif ($data['quotation_prefix'] === '' || strlen($data['quotation_prefix']) > 20 || !preg_match('/^[A-Z0-9-]+$/', $data['quotation_prefix'])) $error = 'Quotation prefix may contain only letters, numbers and hyphens (up to 20 characters).';
+
+    $taxInput = [];
+    foreach ($taxDefinitions as $code => $label) {
+        $raw = trim((string)($_POST['tax_rate'][$code] ?? '0'));
+        $rate = $raw === '' ? 0 : (is_numeric($raw) ? (float)$raw : -1);
+        $active = isset($_POST['tax_active'][$code]) ? 1 : 0;
+        if ($rate < 0 || $rate > 100) $error = 'Tax rates must be between 0 and 100.';
+        $taxInput[$code] = ['label'=>$label,'rate'=>$rate,'active'=>$active];
+    }
+
+    if ($error === '') {
+        try {
+            $pdo->beginTransaction();
+            $sql = 'UPDATE business_profiles SET legal_name=?,display_name=?,email=?,phone=?,website=?,address_line1=?,address_line2=?,city=?,state_region=?,state_code=?,postal_code=?,country_code=?,gstin=?,pan=?,tax_registration_type=?,default_currency=?,reporting_currency=?,timezone=?,financial_year_start_month=?,financial_year_start_day=?,invoice_prefix=?,next_invoice_number=?,quotation_prefix=?,next_quotation_number=?,default_payment_terms_days=?,default_tax_inclusive=? WHERE workspace_id=?';
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute([
+                $data['legal_name'],$data['display_name'],$data['email'] ?: null,$data['phone'] ?: null,$data['website'] ?: null,
+                $data['address_line1'] ?: null,$data['address_line2'] ?: null,$data['city'] ?: null,$data['state_region'] ?: null,
+                $data['state_code'] ?: null,$data['postal_code'] ?: null,$data['country_code'],$data['gstin'] ?: null,$data['pan'] ?: null,
+                $data['tax_registration_type'],$data['default_currency'],$data['reporting_currency'],$data['timezone'],
+                $data['financial_year_start_month'],$data['financial_year_start_day'],$data['invoice_prefix'],$data['next_invoice_number'],
+                $data['quotation_prefix'],$data['next_quotation_number'],$data['default_payment_terms_days'],$data['default_tax_inclusive'],$workspaceId
+            ]);
+            $upsertTax = $pdo->prepare('INSERT INTO business_tax_rates (workspace_id,component_code,label,rate,is_active) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE label=VALUES(label),rate=VALUES(rate),is_active=VALUES(is_active)');
+            foreach ($taxInput as $code => $tax) $upsertTax->execute([$workspaceId,$code,$tax['label'],$tax['rate'],$tax['active']]);
+            log_activity($pdo, 'update_settings', 'business_profile', (int)$profile['id'], 'Updated business and billing settings');
+            $pdo->commit();
+            flash('Business and billing settings saved.');
+            header('Location: settings.php');
+            exit;
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('[FreelanceOS] Business settings save failed: '.$e->getMessage());
+            $error = 'Could not save settings. Check the database migration and try again.';
+        }
+    }
+    $profile = array_merge($profile, $data);
+    foreach ($taxInput as $code => $tax) $taxRows[$code] = ['component_code'=>$code,'label'=>$tax['label'],'rate'=>$tax['rate'],'is_active'=>$tax['active']];
+}
+
+$flash = get_flash();
+function settingsField(string $label, string $name, mixed $value, string $type='text', bool $required=false, string $hint=''): void {
+    echo '<div class="field"><label for="'.e($name).'">'.e($label).($required?' *':'').'</label><input id="'.e($name).'" name="'.e($name).'" type="'.e($type).'" value="'.e($value ?? '').'" '.($required?'required':'').'>';
+    if ($hint !== '') echo '<small class="field-hint">'.e($hint).'</small>';
+    echo '</div>';
+}
+?>
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Business settings · FreelanceOS</title><link rel="stylesheet" href="assets/css/app.css"></head>
+<body><div class="layout">
+<aside class="sidebar"><a class="brand" href="index.php"><span class="brand-mark">F</span><span>FreelanceOS<small>WORKSPACE</small></span></a><nav>
+<a href="index.php">▦ <span>Overview</span></a><a href="manage.php?module=leads">◎ <span>Leads</span></a><a href="manage.php?module=clients">♙ <span>Clients</span></a><a href="manage.php?module=projects">▤ <span>Projects</span></a><a href="manage.php?module=tasks">☑ <span>Tasks</span></a><?php if(can('manage_team')):?><a href="team.php">♧ <span>Team</span></a><?php endif;?><a class="active" href="settings.php">⚙ <span>Business settings</span></a>
+</nav><div class="sidebar-bottom"><div class="user-chip"><span class="avatar"><?=e(strtoupper(substr($_SESSION['user_name'],0,1)))?></span><span><?=e($_SESSION['user_name'])?><small><?=e(ucwords(str_replace('_',' ',current_workspace_role())))?></small></span></div><form method="post" action="logout.php" class="logout-form"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><button class="logout" type="submit">Sign out ↗</button></form></div></aside>
+<main class="main"><header class="topbar"><div><p class="eyebrow"><?=e($_SESSION['workspace_name'] ?? 'WORKSPACE')?> / CONFIGURATION</p><h1>Business settings</h1><p class="muted">Set up your business identity and billing defaults before creating quotations and invoices.</p></div></header>
+<?php if($flash):?><div class="alert" role="status"><?=e($flash['message'])?></div><?php endif;?><?php if($error):?><div class="alert error" role="alert"><?=e($error)?></div><?php endif;?>
+<form method="post">
+<input type="hidden" name="_csrf" value="<?=e(csrf_token())?>">
+<section class="panel settings-section"><div class="panel-head"><div><h2>Business identity</h2><p class="muted">These details will appear on future quotations and invoices.</p></div></div><div class="form-grid">
+<?php settingsField('Legal business name','legal_name',$profile['legal_name'],'text',true,'Registered/legal name, if applicable.');settingsField('Display name','display_name',$profile['display_name'],'text',true,'Name shown prominently on documents.');settingsField('Business email','email',$profile['email'],'email');settingsField('Business phone','phone',$profile['phone'],'tel');settingsField('Website','website',$profile['website'],'url');settingsField('GSTIN','gstin',$profile['gstin'],'text',false,'Leave blank if not registered.');settingsField('PAN','pan',$profile['pan'],'text'); ?>
+<div class="field"><label for="tax_registration_type">Tax registration</label><select id="tax_registration_type" name="tax_registration_type"><?php foreach($taxTypes as $v=>$label):?><option value="<?=e($v)?>" <?=$profile['tax_registration_type']===$v?'selected':''?>><?=e($label)?></option><?php endforeach;?></select></div>
+</div></section>
+<section class="panel settings-section"><div class="panel-head"><div><h2>Business address</h2><p class="muted">Used for document headers and tax-place information.</p></div></div><div class="form-grid">
+<?php settingsField('Address line 1','address_line1',$profile['address_line1']);settingsField('Address line 2','address_line2',$profile['address_line2']);settingsField('City','city',$profile['city']);settingsField('State / region','state_region',$profile['state_region']);settingsField('State code','state_code',$profile['state_code'],'text',false,'Optional code used for domestic tax configuration.');settingsField('Postal code','postal_code',$profile['postal_code']);?>
+<div class="field"><label for="country_code">Country</label><select id="country_code" name="country_code"><?php foreach($countries as $v=>$label):?><option value="<?=e($v)?>" <?=$profile['country_code']===$v?'selected':''?>><?=e($label)?></option><?php endforeach;?></select></div>
+</div></section>
+<section class="panel settings-section"><div class="panel-head"><div><h2>Currency and regional settings</h2><p class="muted">Original document currency will be preserved; reporting currency is for summaries.</p></div></div><div class="form-grid">
+<div class="field"><label for="default_currency">Default document currency</label><select id="default_currency" name="default_currency"><?php foreach($currencies as $c):?><option value="<?=$c?>" <?=$profile['default_currency']===$c?'selected':''?>><?=$c?></option><?php endforeach;?></select></div>
+<div class="field"><label for="reporting_currency">Reporting currency</label><select id="reporting_currency" name="reporting_currency"><?php foreach($currencies as $c):?><option value="<?=$c?>" <?=$profile['reporting_currency']===$c?'selected':''?>><?=$c?></option><?php endforeach;?></select></div>
+<div class="field"><label for="timezone">Timezone</label><select id="timezone" name="timezone"><?php foreach(['Asia/Kolkata','UTC','Europe/London','America/New_York','Australia/Sydney','Asia/Dubai','Asia/Singapore'] as $tz):?><option value="<?=$tz?>" <?=$profile['timezone']===$tz?'selected':''?>><?=$tz?></option><?php endforeach;?></select></div>
+<div class="field"><label for="default_payment_terms_days">Default payment terms (days)</label><input id="default_payment_terms_days" name="default_payment_terms_days" type="number" min="0" max="365" value="<?=e($profile['default_payment_terms_days'])?>"></div>
+</div></section>
+<section class="panel settings-section"><div class="panel-head"><div><h2>Document numbering and financial year</h2><p class="muted">These are starting settings. Number allocation will be implemented with quotation and invoice creation.</p></div></div><div class="form-grid">
+<?php settingsField('Invoice prefix','invoice_prefix',$profile['invoice_prefix'],'text',true,'Example: INV or HD-INV.');settingsField('Next invoice number','next_invoice_number',$profile['next_invoice_number'],'number',true);settingsField('Quotation prefix','quotation_prefix',$profile['quotation_prefix'],'text',true,'Example: QUO or HD-QUO.');settingsField('Next quotation number','next_quotation_number',$profile['next_quotation_number'],'number',true);?>
+<div class="field"><label for="financial_year_start_month">Financial year starts (month)</label><select id="financial_year_start_month" name="financial_year_start_month"><?php for($m=1;$m<=12;$m++):?><option value="<?=$m?>" <?=$profile['financial_year_start_month']===$m?'selected':''?>><?=date('F',mktime(0,0,0,$m,1))?></option><?php endfor;?></select></div>
+<?php settingsField('Financial year start day','financial_year_start_day',$profile['financial_year_start_day'],'number',true,'India commonly uses 1 April; adjust if your business uses another period.');?>
+<label class="check-field"><input type="checkbox" name="default_tax_inclusive" value="1" <?=$profile['default_tax_inclusive']?'checked':''?>> Prices entered are tax-inclusive by default</label>
+</div></section>
+<section class="panel settings-section"><div class="panel-head"><div><h2>Tax rate configuration</h2><p class="muted">Enter only the rates applicable to your business. Rates are not pre-filled because GST/VAT treatment depends on the transaction.</p></div></div><div class="table-wrap"><table><thead><tr><th>Tax component</th><th>Rate (%)</th><th>Enabled</th></tr></thead><tbody><?php foreach($taxDefinitions as $code=>$label):$tax=$taxRows[$code]??['rate'=>'0.0000','is_active'=>0];?><tr><td><b><?=e($label)?></b></td><td><input class="table-input" type="number" name="tax_rate[<?=e($code)?>]" min="0" max="100" step="0.0001" value="<?=e($tax['rate'])?>"></td><td><input type="checkbox" name="tax_active[<?=e($code)?>]" value="1" <?=$tax['is_active']?'checked':''?> aria-label="Enable <?=e($label)?>"></td></tr><?php endforeach;?></tbody></table></div><p class="muted small">Configure tax rates with your accountant or tax professional. This setup is for operational calculations and does not determine the legal tax treatment of a particular sale.</p></section>
+<div class="settings-actions"><button class="btn primary" type="submit">Save business settings</button></div>
+</form>
+</main></div></body></html>
