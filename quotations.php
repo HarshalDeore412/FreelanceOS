@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/includes/bootstrap.php';
+require __DIR__ . '/includes/billing.php';
 require_login();
 $workspaceId = current_workspace_id();
 $error = '';
@@ -26,6 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $prices = $_POST['item_price'] ?? [];
         $discounts = $_POST['item_discount'] ?? [];
         $taxRates = $_POST['item_tax'] ?? [];
+        $taxComponents = $_POST['item_tax_component'] ?? [];
 
         $clientStmt = $pdo->prepare('SELECT id,name,company,email,phone,address FROM clients WHERE id=? AND workspace_id=? LIMIT 1');
         $clientStmt->execute([(int)$clientId, $workspaceId]);
@@ -38,7 +40,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif (!is_array($descriptions) || count($descriptions) < 1 || count($descriptions) > 30) $error = 'Add between 1 and 30 quotation items.';
 
         $items = [];
-        $subtotal = 0.0; $discountTotal = 0.0; $taxTotal = 0.0; $grandTotal = 0.0;
         if ($error === '') {
             foreach ($descriptions as $i => $rawDescription) {
                 $description = trim((string)$rawDescription);
@@ -47,32 +48,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $priceRaw = trim((string)($prices[$i] ?? '0'));
                 $discountRaw = trim((string)($discounts[$i] ?? '0'));
                 $taxRaw = trim((string)($taxRates[$i] ?? '0'));
+                $component = (string)($taxComponents[$i] ?? 'NONE');
                 if ($description === '' && $priceRaw === '' && $qtyRaw === '') continue;
-                if ($description === '' || strlen($description) > 500 || !is_numeric($qtyRaw) || (float)$qtyRaw <= 0 || (float)$qtyRaw > 1000000 || !is_numeric($priceRaw) || (float)$priceRaw < 0 || (float)$priceRaw > 999999999999 || !is_numeric($discountRaw) || (float)$discountRaw < 0 || (float)$discountRaw > 100 || !is_numeric($taxRaw) || (float)$taxRaw < 0 || (float)$taxRaw > 100) {
-                    $error = 'Check item descriptions, quantities, prices, discounts and tax rates. Values must be within the allowed ranges.';
+                if ($description === '' || strlen($description) > 500 || !is_numeric($qtyRaw) || (float)$qtyRaw <= 0 || (float)$qtyRaw > 1000000 || !is_numeric($priceRaw) || (float)$priceRaw < 0 || (float)$priceRaw > 999999999999 || !is_numeric($discountRaw) || (float)$discountRaw < 0 || (float)$discountRaw > 100 || !is_numeric($taxRaw) || (float)$taxRaw < 0 || (float)$taxRaw > 100 || !in_array($component,['NONE','CGST_SGST','IGST','VAT','OTHER'],true)) {
+                    $error = 'Check item descriptions, quantities, prices, discounts and tax details.';
                     break;
                 }
-                $qty = round((float)$qtyRaw, 3);
-                $unitPrice = round((float)$priceRaw, 2);
-                $discountPercent = round((float)$discountRaw, 4);
-                $taxRate = round((float)$taxRaw, 4);
-                $gross = round($qty * $unitPrice, 2);
-                $discountAmount = round($gross * $discountPercent / 100, 2);
-                $afterDiscount = max(0, round($gross - $discountAmount, 2));
-                if ((int)$profile['default_tax_inclusive'] === 1 && $taxRate > 0) {
-                    $taxable = round($afterDiscount / (1 + $taxRate / 100), 2);
-                    $taxAmount = round($afterDiscount - $taxable, 2);
-                    $lineTotal = $afterDiscount;
-                } else {
-                    $taxable = $afterDiscount;
-                    $taxAmount = round($taxable * $taxRate / 100, 2);
-                    $lineTotal = round($taxable + $taxAmount, 2);
+                try {
+                    $calc = billingCalculateLine(round((float)$qtyRaw,3),round((float)$priceRaw,2),round((float)$discountRaw,4),round((float)$taxRaw,4),(bool)$profile['default_tax_inclusive'],$component);
+                } catch (InvalidArgumentException $e) {
+                    $error = $e->getMessage();
+                    break;
                 }
-                $items[] = ['description'=>$description,'quantity'=>$qty,'unit'=>$unit,'unit_price'=>$unitPrice,'discount_percent'=>$discountPercent,'discount_amount'=>$discountAmount,'tax_rate'=>$taxRate,'taxable_amount'=>$taxable,'tax_amount'=>$taxAmount,'line_total'=>$lineTotal];
-                $subtotal += $gross; $discountTotal += $discountAmount; $taxTotal += $taxAmount; $grandTotal += $lineTotal;
+                $items[] = array_merge($calc,[
+                    'description'=>$description,'quantity'=>round((float)$qtyRaw,3),'unit'=>$unit,
+                    'unit_price'=>round((float)$priceRaw,2),'discount_percent'=>round((float)$discountRaw,4)
+                ]);
             }
             if (!$items && $error === '') $error = 'Add at least one complete quotation item.';
         }
+        $summary = billingSummarizeLines($items);
+        $subtotal=$summary['subtotal'];$discountTotal=$summary['discount_total'];$taxTotal=$summary['tax_total'];$grandTotal=$summary['grand_total'];
 
         if ($error === '') {
             try {
@@ -91,11 +87,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'postal_code'=>$profile['postal_code'],'country_code'=>$profile['country_code'],'gstin'=>$profile['gstin'],'pan'=>$profile['pan'],'tax_inclusive'=>(int)$profile['default_tax_inclusive']
                 ];
                 $clientSnapshot = ['name'=>$client['name'],'company'=>$client['company'],'email'=>$client['email'],'phone'=>$client['phone'],'address'=>$client['address']];
-                $insert = $pdo->prepare('INSERT INTO quotations (workspace_id,client_id,quotation_number,status,currency,issue_date,valid_until,subtotal,discount_total,tax_total,grand_total,terms,notes,business_snapshot,client_snapshot,created_by) VALUES (?,?,?,\'draft\',?,?,?,?,?,?,?,?,?,?,?,?)');
-                $insert->execute([$workspaceId,$clientId,$quoteNumber,$currency,$issueDate,$validUntil ?: null,round($subtotal,2),round($discountTotal,2),round($taxTotal,2),round($grandTotal,2),$terms ?: null,$notes ?: null,json_encode($businessSnapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),json_encode($clientSnapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),(int)$_SESSION['user_id']]);
+                $insert = $pdo->prepare('INSERT INTO quotations (workspace_id,client_id,quotation_number,status,currency,tax_inclusive,issue_date,valid_until,subtotal,discount_total,tax_total,grand_total,terms,notes,business_snapshot,client_snapshot,created_by) VALUES (?,?,?,\'draft\',?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                $insert->execute([$workspaceId,$clientId,$quoteNumber,$currency,(int)$profile['default_tax_inclusive'],$issueDate,$validUntil ?: null,round($subtotal,2),round($discountTotal,2),round($taxTotal,2),round($grandTotal,2),$terms ?: null,$notes ?: null,json_encode($businessSnapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),json_encode($clientSnapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),(int)$_SESSION['user_id']]);
                 $quotationId = (int)$pdo->lastInsertId();
-                $itemInsert = $pdo->prepare('INSERT INTO quotation_items (quotation_id,description,quantity,unit,unit_price,discount_percent,discount_amount,tax_rate,taxable_amount,tax_amount,line_total,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
-                foreach ($items as $index=>$item) $itemInsert->execute([$quotationId,$item['description'],$item['quantity'],$item['unit'],$item['unit_price'],$item['discount_percent'],$item['discount_amount'],$item['tax_rate'],$item['taxable_amount'],$item['tax_amount'],$item['line_total'],$index]);
+                $itemInsert = $pdo->prepare('INSERT INTO quotation_items (quotation_id,description,quantity,unit,unit_price,discount_percent,discount_amount,tax_rate,tax_component,taxable_amount,tax_amount,line_total,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                foreach ($items as $index=>$item) $itemInsert->execute([$quotationId,$item['description'],$item['quantity'],$item['unit'],$item['unit_price'],$item['discount_percent'],$item['discount_amount'],$item['tax_rate'],$item['tax_component'],$item['taxable_amount'],$item['tax_amount'],$item['line_total'],$index]);
                 log_activity($pdo,'create','quotation',$quotationId,'Created quotation '.$quoteNumber,['currency'=>$currency,'total'=>round($grandTotal,2)]);
                 $pdo->commit();
                 flash('Quotation '.$quoteNumber.' created as a draft.');
@@ -152,9 +148,9 @@ function quoteMoney($amount,$currency){return e($currency).' '.number_format((fl
 <div class="field"><label for="issue_date">Issue date *</label><input type="date" name="issue_date" id="issue_date" value="<?=e(date('Y-m-d'))?>" required></div>
 <div class="field"><label for="valid_until">Valid until</label><input type="date" name="valid_until" id="valid_until"></div></div>
 <div class="quotation-items-head"><h3>Line items</h3><button class="btn secondary small" type="button" id="add-quotation-item">＋ Add item</button></div>
-<div class="quotation-items-wrap"><table class="quotation-items-table"><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Unit price</th><th>Discount %</th><th>Tax %</th><th></th></tr></thead><tbody id="quotation-items"><tr class="quotation-item"><td><input name="item_description[]" maxlength="500" placeholder="Website design" required></td><td><input name="item_quantity[]" type="number" min="0.001" max="1000000" step="0.001" value="1" required></td><td><input name="item_unit[]" maxlength="40" value="unit"></td><td><input name="item_price[]" type="number" min="0" step="0.01" value="0.00" required></td><td><input name="item_discount[]" type="number" min="0" max="100" step="0.0001" value="0"></td><td><input name="item_tax[]" type="number" min="0" max="100" step="0.0001" value="0"></td><td><button type="button" class="icon-button remove-quotation-item" aria-label="Remove item" disabled>×</button></td></tr></tbody></table></div>
+<div class="quotation-items-wrap"><table class="quotation-items-table"><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Unit price</th><th>Discount %</th><th>Tax type</th><th>Rate %</th><th></th></tr></thead><tbody id="quotation-items"><tr class="quotation-item"><td><input name="item_description[]" maxlength="500" placeholder="Website design" required></td><td><input name="item_quantity[]" type="number" min="0.001" max="1000000" step="0.001" value="1" required></td><td><input name="item_unit[]" maxlength="40" value="unit"></td><td><input name="item_price[]" type="number" min="0" step="0.01" value="0.00" required></td><td><input name="item_discount[]" type="number" min="0" max="100" step="0.0001" value="0"></td><td><select name="item_tax_component[]"><option value="NONE">No tax</option><option value="CGST_SGST">CGST + SGST</option><option value="IGST">IGST</option><option value="VAT">VAT</option><option value="OTHER">Other</option></select></td><td><input name="item_tax[]" type="number" min="0" max="100" step="0.0001" value="0"></td><td><button type="button" class="icon-button remove-quotation-item" aria-label="Remove item" disabled>×</button></td></tr></tbody></table></div>
 <div class="form-grid quotation-extra"><div class="field wide"><label for="terms">Terms and payment conditions</label><textarea name="terms" id="terms" rows="2" placeholder="Payment schedule, delivery conditions…"></textarea></div><div class="field wide"><label for="notes">Notes for client</label><textarea name="notes" id="notes" rows="2"></textarea></div></div>
-<p class="muted small">Tax-exclusive calculation is used unless your Business Settings specify tax-inclusive pricing. Confirm the correct tax rate and treatment before sending. The quote captures business and client details as a snapshot.</p>
+<p class="muted small">Select the tax treatment and enter the applicable rate manually for each line. For CGST + SGST, enter the combined rate; it will be split equally in the document. The quote captures business and client details as a snapshot.</p>
 <div class="modal-actions"><button class="btn secondary" type="button" data-modal-close>Cancel</button><button class="btn primary" type="submit" <?=$clients?'':'disabled'?>>Save draft quotation</button></div></form></section></div><?php endif;?>
 </main></div>
 <script>
@@ -162,7 +158,7 @@ document.addEventListener('DOMContentLoaded',function(){
  const body=document.getElementById('quotation-items'), add=document.getElementById('add-quotation-item');
  if(!body||!add)return;
  function refresh(){const rows=body.querySelectorAll('.quotation-item');rows.forEach(row=>{const btn=row.querySelector('.remove-quotation-item');if(btn)btn.disabled=rows.length===1;});}
- add.addEventListener('click',function(){if(body.querySelectorAll('.quotation-item').length>=30)return;const row=body.querySelector('.quotation-item').cloneNode(true);row.querySelectorAll('input').forEach(input=>{if(input.name==='item_quantity[]')input.value='1';else if(input.name==='item_unit[]')input.value='unit';else if(input.name==='item_price[]')input.value='0.00';else if(input.name==='item_description[]')input.value='';else input.value='0';});body.appendChild(row);refresh();});
+ add.addEventListener('click',function(){if(body.querySelectorAll('.quotation-item').length>=30)return;const row=body.querySelector('.quotation-item').cloneNode(true);row.querySelectorAll('input').forEach(input=>{if(input.name==='item_quantity[]')input.value='1';else if(input.name==='item_unit[]')input.value='unit';else if(input.name==='item_price[]')input.value='0.00';else if(input.name==='item_description[]')input.value='';else if(input.name==='item_tax[]')input.value='0';else input.value='';});body.appendChild(row);refresh();});
  body.addEventListener('click',function(event){const button=event.target.closest('.remove-quotation-item');if(button&&body.querySelectorAll('.quotation-item').length>1){button.closest('.quotation-item').remove();refresh();}});
  refresh();
 });
