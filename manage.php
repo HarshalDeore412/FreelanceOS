@@ -43,7 +43,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
        if($record['estimated_value']!=='' && (!is_numeric($record['estimated_value'])||(float)$record['estimated_value']<0)){ $skipped++; continue; }
        if($record['status']==='' )$record['status']='new';
        if(!in_array($record['status'],['new','contacted','qualified','proposal','won','lost'],true))$record['status']='new';
-       $stmt->execute([$record['name'],$record['business']?:null,$record['email']?:null,$record['phone']?:null,$record['source']?:null,$record['status'],$record['estimated_value']!==''?$record['estimated_value']:null,$record['next_follow_up']?:null,$record['notes']?:null]);
+       $stmt->execute([$record['name'],$record['business']?:null,$record['email']?:null,$record['phone']?:null,$record['source']?:null,$record['status'],$record['estimated_value']!==''?$record['estimated_value']:0,$record['next_follow_up']?:null,$record['notes']?:null]);
        $inserted++;
        if($inserted+$skipped>=1000) break;
       }
