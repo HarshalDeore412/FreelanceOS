@@ -32,6 +32,20 @@ The server rejects clearly incompatible Indian document/registration combination
 - Existing issued documents retain NULL document classifications where historical facts were not captured. The app does not guess their past legal type.
 - This is operational software, not a tax-compliance certification or substitute for a Chartered Accountant's review.
 
+## Manual test matrix
+
+Use clearly fictional test details; do not enter a real GSTIN unless you intend to store it in this workspace.
+
+1. **Unregistered India:** choose Not registered, create a Commercial invoice, and confirm tax components other than No tax are unavailable. Try a forged POST only in a local test environment to confirm the server rejects a GST component.
+2. **Composition India:** configure a format-correct test GSTIN and matching two-digit state code, choose Composition GST, create a Bill of Supply, and confirm GST cannot be added.
+3. **Regular GST — same state:** configure Regular GST, a format-correct GSTIN and matching supplier state code. Create a GST Tax Invoice with the same place-of-supply state code; a taxable line must use CGST + SGST.
+4. **Regular GST — different state:** use a different place-of-supply state code; a taxable line must use IGST. Try the opposite component and confirm the server rejects it.
+5. **Regular GST — exempt/nil-rated:** create a Bill of Supply with the corresponding supply type and No tax on every line.
+6. **Other/foreign tax setup:** select Other / foreign tax registration and test a commercial invoice with VAT or Other tax.
+7. **Export:** select Export invoice and Export supply type. Treat the result as a draft workflow only; LUT/bond versus IGST-paid execution is not automated.
+8. **Quotation conversion:** create and accept a quotation, convert it, and verify document type, supply type, place of supply, reverse-charge flag and HSN/SAC values are carried into the invoice.
+9. **Historical records:** open an invoice created before migration 008. It should show “Document type not recorded” rather than guessing its type.
+
 ## Rollout
 
 1. Pull the latest main branch.
