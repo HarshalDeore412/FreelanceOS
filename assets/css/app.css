@@ -356,3 +356,30 @@ tbody tr:hover{background:rgba(113,145,255,.07)}
  body::before,.topbar{display:none!important}
  .stat-card,.panel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important}
 }
+
+
+/* macOS-inspired page/window opening transition */
+@keyframes macos-window-open {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(.988);
+  }
+  68% {
+    opacity: 1;
+    transform: translate3d(0, -1px, 0) scale(1.001);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.layout {
+  transform-origin: 50% 28%;
+  animation: macos-window-open .62s cubic-bezier(.2,.75,.25,1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .layout { animation: none !important; transform: none !important; }
+}
+@media print {
+  .layout { animation: none !important; transform: none !important; }
+}
