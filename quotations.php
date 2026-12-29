@@ -88,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'legal_name'=>$profile['legal_name'],'display_name'=>$profile['display_name'],'email'=>$profile['email'],'phone'=>$profile['phone'],
                     'website'=>$profile['website'],'address_line1'=>$profile['address_line1'],'address_line2'=>$profile['address_line2'],
                     'city'=>$profile['city'],'state_region'=>$profile['state_region'],'state_code'=>$profile['state_code'],
-                    'postal_code'=>$profile['postal_code'],'country_code'=>$profile['country_code'],'gstin'=>$profile['gstin'],'pan'=>$profile['pan']
+                    'postal_code'=>$profile['postal_code'],'country_code'=>$profile['country_code'],'gstin'=>$profile['gstin'],'pan'=>$profile['pan'],'tax_inclusive'=>(int)$profile['default_tax_inclusive']
                 ];
                 $clientSnapshot = ['name'=>$client['name'],'company'=>$client['company'],'email'=>$client['email'],'phone'=>$client['phone'],'address'=>$client['address']];
                 $insert = $pdo->prepare('INSERT INTO quotations (workspace_id,client_id,quotation_number,status,currency,issue_date,valid_until,subtotal,discount_total,tax_total,grand_total,terms,notes,business_snapshot,client_snapshot,created_by) VALUES (?,?,?,\'draft\',?,?,?,?,?,?,?,?,?,?,?,?)');
