@@ -10,6 +10,15 @@ $profileStmt->execute([$workspaceId]);
 $profile = $profileStmt->fetch();
 if (!$profile) { http_response_code(503); exit('Business profile is not configured. Open Business settings first.'); }
 
+$taxDefaults = ['CGST'=>0.0,'SGST'=>0.0,'IGST'=>0.0,'VAT'=>0.0,'OTHER'=>0.0];
+$taxDefaultStmt = $pdo->prepare('SELECT component_code,rate FROM business_tax_rates WHERE workspace_id=? AND is_active=1');
+$taxDefaultStmt->execute([$workspaceId]);
+foreach ($taxDefaultStmt->fetchAll() as $taxDefault) {
+    if (array_key_exists($taxDefault['component_code'], $taxDefaults)) $taxDefaults[$taxDefault['component_code']] = (float)$taxDefault['rate'];
+}
+$taxDefaults['CGST_SGST'] = $taxDefaults['CGST'] + $taxDefaults['SGST'];
+
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $action = (string)($_POST['action'] ?? '');
@@ -148,7 +157,7 @@ function quoteMoney($amount,$currency){return e($currency).' '.number_format((fl
 <div class="field"><label for="issue_date">Issue date *</label><input type="date" name="issue_date" id="issue_date" value="<?=e(date('Y-m-d'))?>" required></div>
 <div class="field"><label for="valid_until">Valid until</label><input type="date" name="valid_until" id="valid_until"></div></div>
 <div class="quotation-items-head"><h3>Line items</h3><button class="btn secondary small" type="button" id="add-quotation-item">＋ Add item</button></div>
-<div class="quotation-items-wrap"><table class="quotation-items-table"><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Unit price</th><th>Discount %</th><th>Tax type</th><th>Rate %</th><th></th></tr></thead><tbody id="quotation-items"><tr class="quotation-item"><td><input name="item_description[]" maxlength="500" placeholder="Website design" required></td><td><input name="item_quantity[]" type="number" min="0.001" max="1000000" step="0.001" value="1" required></td><td><input name="item_unit[]" maxlength="40" value="unit"></td><td><input name="item_price[]" type="number" min="0" step="0.01" value="0.00" required></td><td><input name="item_discount[]" type="number" min="0" max="100" step="0.0001" value="0"></td><td><select name="item_tax_component[]"><option value="NONE">No tax</option><option value="CGST_SGST">CGST + SGST</option><option value="IGST">IGST</option><option value="VAT">VAT</option><option value="OTHER">Other</option></select></td><td><input name="item_tax[]" type="number" min="0" max="100" step="0.0001" value="0"></td><td><button type="button" class="icon-button remove-quotation-item" aria-label="Remove item" disabled>×</button></td></tr></tbody></table></div>
+<div class="quotation-items-wrap"><table class="quotation-items-table"><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Unit price</th><th>Discount %</th><th>Tax type</th><th>Rate %</th><th></th></tr></thead><tbody id="quotation-items"><tr class="quotation-item"><td><input name="item_description[]" maxlength="500" placeholder="Website design" required></td><td><input name="item_quantity[]" type="number" min="0.001" max="1000000" step="0.001" value="1" required></td><td><input name="item_unit[]" maxlength="40" value="unit"></td><td><input name="item_price[]" type="number" min="0" step="0.01" value="0.00" required></td><td><input name="item_discount[]" type="number" min="0" max="100" step="0.0001" value="0"></td><td><select name="item_tax_component[]"><option value="NONE">No tax</option><option value="CGST_SGST" data-rate="<?=e(number_format($taxDefaults['CGST_SGST'],4,'.',''))?>">CGST + SGST</option><option value="IGST" data-rate="<?=e(number_format($taxDefaults['IGST'],4,'.',''))?>">IGST</option><option value="VAT" data-rate="<?=e(number_format($taxDefaults['VAT'],4,'.',''))?>">VAT</option><option value="OTHER" data-rate="<?=e(number_format($taxDefaults['OTHER'],4,'.',''))?>">Other</option></select></td><td><input name="item_tax[]" type="number" min="0" max="100" step="0.0001" value="0"></td><td><button type="button" class="icon-button remove-quotation-item" aria-label="Remove item" disabled>×</button></td></tr></tbody></table></div>
 <div class="form-grid quotation-extra"><div class="field wide"><label for="terms">Terms and payment conditions</label><textarea name="terms" id="terms" rows="2" placeholder="Payment schedule, delivery conditions…"></textarea></div><div class="field wide"><label for="notes">Notes for client</label><textarea name="notes" id="notes" rows="2"></textarea></div></div>
 <p class="muted small">Select the tax treatment and enter the applicable rate manually for each line. For CGST + SGST, enter the combined rate; it will be split equally in the document. The quote captures business and client details as a snapshot.</p>
 <div class="modal-actions"><button class="btn secondary" type="button" data-modal-close>Cancel</button><button class="btn primary" type="submit" <?=$clients?'':'disabled'?>>Save draft quotation</button></div></form></section></div><?php endif;?>
@@ -159,6 +168,7 @@ document.addEventListener('DOMContentLoaded',function(){
  if(!body||!add)return;
  function refresh(){const rows=body.querySelectorAll('.quotation-item');rows.forEach(row=>{const btn=row.querySelector('.remove-quotation-item');if(btn)btn.disabled=rows.length===1;});}
  add.addEventListener('click',function(){if(body.querySelectorAll('.quotation-item').length>=30)return;const row=body.querySelector('.quotation-item').cloneNode(true);row.querySelectorAll('input').forEach(input=>{if(input.name==='item_quantity[]')input.value='1';else if(input.name==='item_unit[]')input.value='unit';else if(input.name==='item_price[]')input.value='0.00';else if(input.name==='item_description[]')input.value='';else if(input.name==='item_tax[]')input.value='0';else input.value='';});body.appendChild(row);refresh();});
+ body.addEventListener('change',function(event){if(event.target.matches('select[name="item_tax_component[]"]')){const rate=event.target.selectedOptions[0].dataset.rate;if(rate!==undefined)event.target.closest('tr').querySelector('input[name="item_tax[]"]').value=rate;}});
  body.addEventListener('click',function(event){const button=event.target.closest('.remove-quotation-item');if(button&&body.querySelectorAll('.quotation-item').length>1){button.closest('.quotation-item').remove();refresh();}});
  refresh();
 });
