@@ -34,7 +34,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  $terms=trim((string)($_POST['terms']??''));$notes=trim((string)($_POST['notes']??''));
  $descriptions=$_POST['item_description']??[];$hsns=$_POST['item_hsn_sac']??[];$quantities=$_POST['item_quantity']??[];$units=$_POST['item_unit']??[];
  $prices=$_POST['item_price']??[];$discounts=$_POST['item_discount']??[];$taxRates=$_POST['item_tax']??[];$components=$_POST['item_tax_component']??[];
- $clientFind=$pdo->prepare('SELECT id,name,company,email,phone,address FROM clients WHERE id=? AND workspace_id=?');
+ $clientFind=$pdo->prepare('SELECT id,name,company,email,phone,address,gstin,country_code,state_region,state_code FROM clients WHERE id=? AND workspace_id=?');
  $clientFind->execute([(int)$clientId,$workspaceId]);$client=$clientFind->fetch();
  if(!$clientId||!$client)$error='Choose a valid client from this workspace.';
  elseif(!in_array($currency,['INR','USD','GBP','EUR','AUD'],true))$error='Choose a supported currency.';
