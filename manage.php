@@ -41,6 +41,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
        if($record['name']===''){ $skipped++; continue; }
        if($record['email']!=='' && !filter_var($record['email'],FILTER_VALIDATE_EMAIL)){ $skipped++; continue; }
        if($record['estimated_value']!=='' && (!is_numeric($record['estimated_value'])||(float)$record['estimated_value']<0)){ $skipped++; continue; }
+       if(!valid_date_or_empty($record['next_follow_up'])){ $skipped++; continue; }
        if($record['status']==='' )$record['status']='new';
        if(!in_array($record['status'],['new','contacted','qualified','proposal','won','lost'],true))$record['status']='new';
        $stmt->execute([$record['name'],$record['business']?:null,$record['email']?:null,$record['phone']?:null,$record['source']?:null,$record['status'],$record['estimated_value']!==''?$record['estimated_value']:0,$record['next_follow_up']?:null,$record['notes']?:null]);
@@ -67,7 +68,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if($meta[1]==='select' && !array_key_exists($value,$meta[2])){$error='Choose a valid '.$meta[0].'.';break;}
    $cols[]=$field;$vals[]=$value;
   }
-  if(!$error && $cols){$sql='INSERT INTO '.$m['table'].' ('.implode(',',$cols).') VALUES ('.implode(',',array_fill(0,count($cols),'?')).')';$stmt=$pdo->prepare($sql);$stmt->execute($vals);flash($m['title'].' record added.');header('Location: manage.php?module='.$key);exit;}
+  if(!$error && $cols){try{$sql='INSERT INTO '.$m['table'].' ('.implode(',',$cols).') VALUES ('.implode(',',array_fill(0,count($cols),'?')).')';$stmt=$pdo->prepare($sql);$stmt->execute($vals);flash($m['title'].' record added.');header('Location: manage.php?module='.$key);exit;}catch(Throwable $e){error_log('[FreelanceOS] Record create failed: '.$e->getMessage());$error='Could not save this record. Check the selected related record and entered values, then try again.';}}
  }
 }
 if ($key === 'projects') {
