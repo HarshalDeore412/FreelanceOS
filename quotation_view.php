@@ -92,7 +92,7 @@ $clientAddress=array_filter([($client['address']??null),($client['email']??null)
 <p><strong><?=e($q['quotation_number'])?></strong></p>
 <p>Issue date: <?=e($q['issue_date'])?></p>
 <p>Valid until: <?=qv($q['valid_until'])?></p>
-<p>Currency: <?=e($q['currency'])?></p><p>Proposed document: <?=e(['commercial_invoice'=>'Commercial invoice','tax_invoice'=>'GST Tax Invoice','bill_of_supply'=>'Bill of Supply','export_invoice'=>'Export invoice'][$q['document_type']??'']??'Not specified')?></p><?php if(!empty($q['supply_type'])):?><p>Supply: <?=e(ucwords(str_replace('_',' ',$q['supply_type'])))?></p><?php endif;?><?php if(!empty($q['place_of_supply'])):?><p>Place of supply: <?=e($q['place_of_supply'])?> <?=e($q['place_of_supply_code']??'')?></p><?php endif;?><?php if($q['reverse_charge']!==null):?><p>Reverse charge: <?=$q['reverse_charge']?'Yes':'No'?></p><?php endif;?>
+<p>Currency: <?=e($q['currency'])?></p><p>Proposed document: <?=e(['commercial_invoice'=>'Commercial invoice','tax_invoice'=>'Tax Invoice','bill_of_supply'=>'Bill of Supply','export_invoice'=>'Export invoice'][$q['document_type']??'']??'Not specified')?></p><?php if(!empty($q['supply_type'])):?><p>Supply: <?=e(ucwords(str_replace('_',' ',$q['supply_type'])))?></p><?php endif;?><?php if(!empty($q['place_of_supply'])):?><p>Place of supply: <?=e($q['place_of_supply'])?> <?=e($q['place_of_supply_code']??'')?></p><?php endif;?><?php if($q['reverse_charge']!==null):?><p>Reverse charge: <?=$q['reverse_charge']?'Yes':'No'?></p><?php endif;?>
 </div>
 </header>
 <section class="quotation-parties">
