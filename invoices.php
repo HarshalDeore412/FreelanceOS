@@ -37,7 +37,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   elseif($documentType==='bill_of_supply'&&!($profile['tax_registration_type']==='composition'||($profile['tax_registration_type']==='regular'&&in_array($supplyType,['exempt','nil_rated'],true))))$error='A Bill of Supply is available for composition businesses or regular registrants issuing exempt/nil-rated supplies.';
   elseif(in_array($profile['tax_registration_type'],['regular','composition'],true)&&$profile['country_code']==='IN'&&(!preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/',$profile['gstin']??'')||!preg_match('/^[0-9]{2}$/',$profile['state_code']??'')||substr((string)$profile['gstin'],0,2)!==(string)$profile['state_code']))$error='Complete a format-correct GSTIN and matching two-digit supplier state code in Business Settings.';
   elseif($documentType==='tax_invoice'&&$profile['country_code']==='IN'&&($placeOfSupply===''||!preg_match('/^[0-9]{2}$/',$placeOfSupplyCode)))$error='For an Indian GST Tax Invoice, enter the place of supply and its two-digit state code.';
-  elseif($client['country_code']==='IN'&&!empty($client['gstin'])&&!preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/',$client['gstin']))$error='The recipient GSTIN must use the correct 15-character format.';
+  elseif($client['country_code']==='IN'&&!empty($client['gstin'])&&!preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/',strtoupper((string)$client['gstin'])))$error='The recipient GSTIN must use the correct 15-character format.';
   elseif(!valid_date_or_empty($issue)||$issue===''||!valid_date_or_empty($due)||($due!==''&&$due<$issue))$error='Check the issue and due dates.';
   elseif(!is_array($ds)||count($ds)<1||count($ds)>30)$error='Add between 1 and 30 items.';
   $items=[];
