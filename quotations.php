@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($profile['country_code']==='IN' && $profile['tax_registration_type']==='regular' && $documentType==='bill_of_supply') $error = 'A regular GST registrant cannot issue a composition Bill of Supply.';
         elseif ($profile['country_code']==='IN' && $profile['tax_registration_type']==='composition' && $documentType!=='bill_of_supply') $error = 'A composition taxpayer must use a Bill of Supply for domestic supplies.';
         elseif ($documentType==='tax_invoice' && $profile['tax_registration_type']!=='regular') $error = 'A GST Tax Invoice requires regular GST registration.';
-        elseif ($documentType==='bill_of_supply' && $profile['tax_registration_type']!=='composition') $error = 'A Bill of Supply requires composition registration.';
+        elseif ($documentType==='bill_of_supply' && !($profile['tax_registration_type']==='composition'||($profile['tax_registration_type']==='regular'&&in_array($supplyType,['exempt','nil_rated'],true)))) $error = 'A Bill of Supply is available for composition businesses or regular registrants issuing exempt/nil-rated supplies.';
         elseif (!valid_date_or_empty($issueDate) || $issueDate === '') $error = 'Enter a valid issue date.';
         elseif ($validUntil !== '' && (!valid_date_or_empty($validUntil) || $validUntil < $issueDate)) $error = 'Validity date must be valid and on or after the issue date.';
         elseif (!is_array($descriptions) || count($descriptions) < 1 || count($descriptions) > 30) $error = 'Add between 1 and 30 quotation items.';
@@ -86,6 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $error = $e->getMessage();
                     break;
                 }
+                if ($documentType==='bill_of_supply' && $component!=='NONE') { $error='Bill of Supply documents cannot separately charge GST.'; break; }
                 if ($profile['country_code']==='IN' && in_array($profile['tax_registration_type'],['unregistered','composition'],true) && $component!=='NONE') { $error='Unregistered and composition Indian businesses cannot separately charge GST. Use No tax for these documents.'; break; }
                 $items[] = array_merge($calc,[
                     'description'=>$description,'hsn_sac'=>$hsn,'quantity'=>round((float)$qtyRaw,3),'unit'=>$unit,
