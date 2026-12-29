@@ -56,7 +56,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($supplyType==='export' && $documentType!=='export_invoice') $error = 'Export supplies must use the export invoice document type.';
         elseif ($documentType==='export_invoice' && $supplyType!=='export') $error = 'Choose Export supply type for an export invoice.';
         elseif ($profile['country_code']==='IN' && $profile['tax_registration_type']==='unregistered' && !in_array($documentType,['commercial_invoice','export_invoice'],true)) $error = 'An unregistered Indian business cannot issue a GST Tax Invoice or Bill of Supply.';
-        elseif ($profile['country_code']==='IN' && $profile['tax_registration_type']==='regular' && $documentType==='bill_of_supply') $error = 'A regular GST registrant cannot issue a composition Bill of Supply.';
         elseif ($profile['country_code']==='IN' && $profile['tax_registration_type']==='composition' && $documentType!=='bill_of_supply') $error = 'A composition taxpayer must use a Bill of Supply for domestic supplies.';
         elseif ($documentType==='tax_invoice' && $profile['tax_registration_type']!=='regular') $error = 'A GST Tax Invoice requires regular GST registration.';
         elseif ($documentType==='bill_of_supply' && !($profile['tax_registration_type']==='composition'||($profile['tax_registration_type']==='regular'&&in_array($supplyType,['exempt','nil_rated'],true)))) $error = 'A Bill of Supply is available for composition businesses or regular registrants issuing exempt/nil-rated supplies.';
