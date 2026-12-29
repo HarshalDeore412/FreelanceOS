@@ -26,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         require_permission('create');
         $clientId = filter_var($_POST['client_id'] ?? null, FILTER_VALIDATE_INT);
         $currency = (string)($_POST['currency'] ?? $profile['default_currency']);
+        $taxInclusive = (string)($_POST['tax_inclusive'] ?? (string)$profile['default_tax_inclusive']);
         $issueDate = (string)($_POST['issue_date'] ?? date('Y-m-d'));
         $validUntil = (string)($_POST['valid_until'] ?? '');
         $terms = trim((string)($_POST['terms'] ?? ''));
@@ -44,6 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!$clientId || !$client) $error = 'Choose a valid client from this workspace.';
         elseif (!in_array($currency, $currencies, true)) $error = 'Choose a supported quotation currency.';
+        elseif (!in_array($taxInclusive, ['0','1'], true)) $error = 'Choose a valid tax pricing mode.';
         elseif (!valid_date_or_empty($issueDate) || $issueDate === '') $error = 'Enter a valid issue date.';
         elseif ($validUntil !== '' && (!valid_date_or_empty($validUntil) || $validUntil < $issueDate)) $error = 'Validity date must be valid and on or after the issue date.';
         elseif (!is_array($descriptions) || count($descriptions) < 1 || count($descriptions) > 30) $error = 'Add between 1 and 30 quotation items.';
@@ -64,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     break;
                 }
                 try {
-                    $calc = billingCalculateLine(round((float)$qtyRaw,3),round((float)$priceRaw,2),round((float)$discountRaw,4),round((float)$taxRaw,4),(bool)$profile['default_tax_inclusive'],$component);
+                    $calc = billingCalculateLine(round((float)$qtyRaw,3),round((float)$priceRaw,2),round((float)$discountRaw,4),round((float)$taxRaw,4),(bool)$taxInclusive,$component);
                 } catch (InvalidArgumentException $e) {
                     $error = $e->getMessage();
                     break;
@@ -93,11 +95,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'legal_name'=>$profile['legal_name'],'display_name'=>$profile['display_name'],'email'=>$profile['email'],'phone'=>$profile['phone'],
                     'website'=>$profile['website'],'address_line1'=>$profile['address_line1'],'address_line2'=>$profile['address_line2'],
                     'city'=>$profile['city'],'state_region'=>$profile['state_region'],'state_code'=>$profile['state_code'],
-                    'postal_code'=>$profile['postal_code'],'country_code'=>$profile['country_code'],'gstin'=>$profile['gstin'],'pan'=>$profile['pan'],'tax_inclusive'=>(int)$profile['default_tax_inclusive']
+                    'postal_code'=>$profile['postal_code'],'country_code'=>$profile['country_code'],'gstin'=>$profile['gstin'],'pan'=>$profile['pan'],'tax_inclusive'=>(int)$taxInclusive
                 ];
                 $clientSnapshot = ['name'=>$client['name'],'company'=>$client['company'],'email'=>$client['email'],'phone'=>$client['phone'],'address'=>$client['address']];
                 $insert = $pdo->prepare('INSERT INTO quotations (workspace_id,client_id,quotation_number,status,currency,tax_inclusive,issue_date,valid_until,subtotal,discount_total,tax_total,grand_total,terms,notes,business_snapshot,client_snapshot,created_by) VALUES (?,?,?,\'draft\',?,?,?,?,?,?,?,?,?,?,?,?,?)');
-                $insert->execute([$workspaceId,$clientId,$quoteNumber,$currency,(int)$profile['default_tax_inclusive'],$issueDate,$validUntil ?: null,round($subtotal,2),round($discountTotal,2),round($taxTotal,2),round($grandTotal,2),$terms ?: null,$notes ?: null,json_encode($businessSnapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),json_encode($clientSnapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),(int)$_SESSION['user_id']]);
+                $insert->execute([$workspaceId,$clientId,$quoteNumber,$currency,(int)$taxInclusive,$issueDate,$validUntil ?: null,round($subtotal,2),round($discountTotal,2),round($taxTotal,2),round($grandTotal,2),$terms ?: null,$notes ?: null,json_encode($businessSnapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),json_encode($clientSnapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),(int)$_SESSION['user_id']]);
                 $quotationId = (int)$pdo->lastInsertId();
                 $itemInsert = $pdo->prepare('INSERT INTO quotation_items (quotation_id,description,quantity,unit,unit_price,discount_percent,discount_amount,tax_rate,tax_component,taxable_amount,tax_amount,line_total,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
                 foreach ($items as $index=>$item) $itemInsert->execute([$quotationId,$item['description'],$item['quantity'],$item['unit'],$item['unit_price'],$item['discount_percent'],$item['discount_amount'],$item['tax_rate'],$item['tax_component'],$item['taxable_amount'],$item['tax_amount'],$item['line_total'],$index]);
@@ -153,7 +155,7 @@ function quoteMoney($amount,$currency){return e($currency).' '.number_format((fl
 <?php if(can('create')):?><div class="modal-backdrop" id="quotation-modal" aria-hidden="true"><section class="modal-card quotation-modal" role="dialog" aria-modal="true" aria-labelledby="quotation-title"><div class="modal-head"><div><h2 id="quotation-title">Create quotation</h2><p class="muted">Add client, items and pricing. This creates a draft quotation.</p></div><button class="icon-button" type="button" data-modal-close aria-label="Close">×</button></div>
 <form method="post" id="quotation-form"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="create"><div class="form-grid">
 <div class="field"><label for="client_id">Client *</label><select name="client_id" id="client_id" required><option value="">Choose a client…</option><?php foreach($clients as $c):?><option value="<?=$c['id']?>"><?=e($c['company'] ? $c['company'].' — '.$c['name'] : $c['name'])?></option><?php endforeach;?></select><?php if(!$clients):?><small class="field-hint">Add a client before creating a quotation.</small><?php endif;?></div>
-<div class="field"><label for="currency">Currency</label><select name="currency" id="currency"><?php foreach($currencies as $c):?><option value="<?=$c?>" <?=$profile['default_currency']===$c?'selected':''?>><?=$c?></option><?php endforeach;?></select></div>
+<div class="field"><label for="currency">Currency</label><select name="currency" id="currency"><?php foreach($currencies as $c):?><option value="<?=$c?>" <?=$profile['default_currency']===$c?'selected':''?>><?=$c?></option><?php endforeach;?></select></div><div class="field"><label for="tax_inclusive">Tax pricing</label><select name="tax_inclusive" id="tax_inclusive"><option value="1" <?=$profile['default_tax_inclusive']?'selected':''?>>Tax-inclusive (tax already in price)</option><option value="0" <?=!$profile['default_tax_inclusive']?'selected':''?>>Tax-exclusive (add tax to price)</option></select></div>
 <div class="field"><label for="issue_date">Issue date *</label><input type="date" name="issue_date" id="issue_date" value="<?=e(date('Y-m-d'))?>" required></div>
 <div class="field"><label for="valid_until">Valid until</label><input type="date" name="valid_until" id="valid_until"></div></div>
 <div class="quotation-items-head"><h3>Line items</h3><button class="btn secondary small" type="button" id="add-quotation-item">＋ Add item</button></div>
