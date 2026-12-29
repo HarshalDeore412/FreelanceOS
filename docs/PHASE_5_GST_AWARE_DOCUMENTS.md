@@ -10,7 +10,7 @@ The business profile already supports these registration states:
 - Composition registration
 - Other / non-GST or foreign tax setup
 
-Business Settings now validates a 15-character GSTIN when an Indian workspace is marked Regular or Composition. Client records can store recipient GSTIN/tax number, country, state/region and state code.
+Business Settings checks the 15-character GSTIN structure and matching two-digit state code when an Indian workspace is marked Regular or Composition. This is a format check, not a checksum or government-registration verification. Client records can store recipient GSTIN/tax number, country, state/region and state code.
 
 New quotation and invoice forms now capture:
 - Commercial invoice, GST Tax Invoice, Bill of Supply or Export invoice classification
@@ -19,7 +19,7 @@ New quotation and invoice forms now capture:
 - Reverse-charge flag
 - HSN/SAC per line item
 
-The server rejects clearly incompatible Indian document/registration combinations. For Indian unregistered and composition profiles, it also blocks separately charging GST components on line items. Quotation-to-invoice conversion carries the saved document classification and HSN/SAC values.
+The server rejects clearly incompatible Indian document/registration combinations. For regular Indian GST Tax Invoices, it checks the CGST + SGST versus IGST component against the supplier state code and the place-of-supply state code entered by the user. For Indian unregistered and composition profiles, it blocks separately charging GST components on line items. Bills of Supply cannot separately charge GST. Quotation-to-invoice conversion carries the saved document classification and HSN/SAC values.
 
 ## Important limitations and safeguards
 
