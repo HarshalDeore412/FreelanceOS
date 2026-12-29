@@ -62,6 +62,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $cols=['workspace_id'];$vals=[current_workspace_id()];
   foreach($m['fields'] as $field=>$meta){
    $value=trim((string)($_POST[$field]??''));
+   if($field==='gstin')$value=strtoupper($value);
    if(($meta[2]??false)===true && $value===''){$error=$meta[0].' is required.';break;}
    if($value==='')continue;
    if($field==='email' && !filter_var($value,FILTER_VALIDATE_EMAIL)){$error='Enter a valid email address.';break;}
