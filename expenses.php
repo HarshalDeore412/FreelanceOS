@@ -25,7 +25,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   elseif(!is_numeric($rateRaw)||(float)$rateRaw<0||(float)$rateRaw>100||!is_numeric($taxRaw)||(float)$taxRaw<0)$error='Enter valid tax rate and tax amount.';
   elseif(!in_array($method,['','UPI','Bank transfer','Cash','Card','Online','Other'],true))$error='Choose a valid payment method.';
   elseif(!in_array($status,['paid','unpaid'],true))$error='Choose Paid or Unpaid status.';
-  elseif($projectRaw!==''&&(!$projectId||!$pdo->prepare('SELECT id FROM projects WHERE id=? AND workspace_id=?')->execute([(int)$projectId,$workspaceId])))$error='Choose a valid project.';
+  elseif($projectRaw!==''&&!$projectId)$error='Choose a valid project.';
   if(!$error&&$projectId){$p=$pdo->prepare('SELECT id FROM projects WHERE id=? AND workspace_id=?');$p->execute([(int)$projectId,$workspaceId]);if(!$p->fetch())$error='Choose a valid project in this workspace.';}
   if(!$error){
    try{
