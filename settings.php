@@ -6,7 +6,7 @@ require_permission('manage_workspace');
 $workspaceId = current_workspace_id();
 $currencies = ['INR','USD','GBP','EUR','AUD'];
 $countries = ['IN'=>'India','US'=>'United States','GB'=>'United Kingdom','AU'=>'Australia','CA'=>'Canada','AE'=>'United Arab Emirates','SG'=>'Singapore','ZZ'=>'Other'];
-$taxTypes = ['unregistered'=>'Not registered','regular'=>'Regular','composition'=>'Composition','other'=>'Other'];
+$taxTypes = ['unregistered'=>'Not registered','regular'=>'Regular GST','composition'=>'Composition GST','other'=>'Other / foreign tax registration'];
 $timezones = DateTimeZone::listIdentifiers();
 $error = '';
 
