@@ -97,6 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($supplyType==='export' && $component==='CGST_SGST') { $error='Export supplies cannot use CGST + SGST treatment.'; break; }
                 }
                 if ($supplyType==='non_gst' && $component!=='NONE') { $error='Non-GST supplies cannot have GST/VAT tax added in this document workflow.'; break; }
+                if ($profile['country_code']==='IN' && $documentType==='export_invoice' && $profile['tax_registration_type']==='regular' && !in_array($component,['IGST','NONE'],true)) { $error='Indian export invoices may use IGST or No tax treatment, not CGST + SGST/VAT/Other.'; break; }
                 if ($documentType==='bill_of_supply' && $component!=='NONE') { $error='Bill of Supply documents cannot separately charge GST.'; break; }
                 if ($profile['country_code']==='IN' && in_array($profile['tax_registration_type'],['unregistered','composition'],true) && $component!=='NONE') { $error='Unregistered and composition Indian businesses cannot separately charge GST. Use No tax for these documents.'; break; }
                 $items[] = array_merge($calc,[
