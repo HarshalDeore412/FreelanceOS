@@ -27,6 +27,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $clientId = filter_var($_POST['client_id'] ?? null, FILTER_VALIDATE_INT);
         $currency = (string)($_POST['currency'] ?? $profile['default_currency']);
         $taxInclusive = (string)($_POST['tax_inclusive'] ?? (string)$profile['default_tax_inclusive']);
+        $documentType = (string)($_POST['document_type'] ?? 'commercial_invoice');
+        $supplyType = (string)($_POST['supply_type'] ?? 'domestic');
+        $placeOfSupply = trim((string)($_POST['place_of_supply'] ?? ''));
+        $placeOfSupplyCode = strtoupper(trim((string)($_POST['place_of_supply_code'] ?? '')));
+        $reverseCharge = (string)($_POST['reverse_charge'] ?? '0');
         $issueDate = (string)($_POST['issue_date'] ?? date('Y-m-d'));
         $validUntil = (string)($_POST['valid_until'] ?? '');
         $terms = trim((string)($_POST['terms'] ?? ''));
@@ -38,14 +43,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $discounts = $_POST['item_discount'] ?? [];
         $taxRates = $_POST['item_tax'] ?? [];
         $taxComponents = $_POST['item_tax_component'] ?? [];
+        $hsns = $_POST['item_hsn_sac'] ?? [];
 
-        $clientStmt = $pdo->prepare('SELECT id,name,company,email,phone,address FROM clients WHERE id=? AND workspace_id=? LIMIT 1');
+        $clientStmt = $pdo->prepare('SELECT id,name,company,email,phone,address,gstin,country_code,state_region,state_code FROM clients WHERE id=? AND workspace_id=? LIMIT 1');
         $clientStmt->execute([(int)$clientId, $workspaceId]);
         $client = $clientStmt->fetch();
 
         if (!$clientId || !$client) $error = 'Choose a valid client from this workspace.';
         elseif (!in_array($currency, $currencies, true)) $error = 'Choose a supported quotation currency.';
         elseif (!in_array($taxInclusive, ['0','1'], true)) $error = 'Choose a valid tax pricing mode.';
+        elseif (!in_array($documentType,['commercial_invoice','tax_invoice','bill_of_supply','export_invoice'],true) || !in_array($supplyType,['domestic','export','exempt','nil_rated','non_gst'],true) || !in_array($reverseCharge,['0','1'],true)) $error = 'Choose valid tax-document details.';
+        elseif ($supplyType==='export' && $documentType!=='export_invoice') $error = 'Export supplies must use the export invoice document type.';
+        elseif ($documentType==='export_invoice' && $supplyType!=='export') $error = 'Choose Export supply type for an export invoice.';
+        elseif ($profile['country_code']==='IN' && $profile['tax_registration_type']==='unregistered' && !in_array($documentType,['commercial_invoice','export_invoice'],true)) $error = 'An unregistered Indian business cannot issue a GST Tax Invoice or Bill of Supply.';
+        elseif ($profile['country_code']==='IN' && $profile['tax_registration_type']==='regular' && $documentType==='bill_of_supply') $error = 'A regular GST registrant cannot issue a composition Bill of Supply.';
+        elseif ($profile['country_code']==='IN' && $profile['tax_registration_type']==='composition' && $documentType!=='bill_of_supply') $error = 'A composition taxpayer must use a Bill of Supply for domestic supplies.';
+        elseif ($documentType==='tax_invoice' && $profile['tax_registration_type']!=='regular') $error = 'A GST Tax Invoice requires regular GST registration.';
+        elseif ($documentType==='bill_of_supply' && $profile['tax_registration_type']!=='composition') $error = 'A Bill of Supply requires composition registration.';
         elseif (!valid_date_or_empty($issueDate) || $issueDate === '') $error = 'Enter a valid issue date.';
         elseif ($validUntil !== '' && (!valid_date_or_empty($validUntil) || $validUntil < $issueDate)) $error = 'Validity date must be valid and on or after the issue date.';
         elseif (!is_array($descriptions) || count($descriptions) < 1 || count($descriptions) > 30) $error = 'Add between 1 and 30 quotation items.';
@@ -54,6 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($error === '') {
             foreach ($descriptions as $i => $rawDescription) {
                 $description = trim((string)$rawDescription);
+                $hsn = trim((string)($hsns[$i] ?? ''));
                 $qtyRaw = trim((string)($quantities[$i] ?? '1'));
                 $unit = trim((string)($units[$i] ?? 'unit')) ?: 'unit';
                 $priceRaw = trim((string)($prices[$i] ?? '0'));
@@ -61,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $taxRaw = trim((string)($taxRates[$i] ?? '0'));
                 $component = (string)($taxComponents[$i] ?? 'NONE');
                 if ($description === '' && $priceRaw === '' && $qtyRaw === '') continue;
-                if ($description === '' || strlen($description) > 500 || !is_numeric($qtyRaw) || (float)$qtyRaw <= 0 || (float)$qtyRaw > 1000000 || !is_numeric($priceRaw) || (float)$priceRaw < 0 || (float)$priceRaw > 999999999999 || !is_numeric($discountRaw) || (float)$discountRaw < 0 || (float)$discountRaw > 100 || !is_numeric($taxRaw) || (float)$taxRaw < 0 || (float)$taxRaw > 100 || !in_array($component,['NONE','CGST_SGST','IGST','VAT','OTHER'],true)) {
+                if ($description === '' || strlen($description) > 500 || strlen($hsn)>20 || !is_numeric($qtyRaw) || (float)$qtyRaw <= 0 || (float)$qtyRaw > 1000000 || !is_numeric($priceRaw) || (float)$priceRaw < 0 || (float)$priceRaw > 999999999999 || !is_numeric($discountRaw) || (float)$discountRaw < 0 || (float)$discountRaw > 100 || !is_numeric($taxRaw) || (float)$taxRaw < 0 || (float)$taxRaw > 100 || !in_array($component,['NONE','CGST_SGST','IGST','VAT','OTHER'],true)) {
                     $error = 'Check item descriptions, quantities, prices, discounts and tax details.';
                     break;
                 }
@@ -71,8 +86,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $error = $e->getMessage();
                     break;
                 }
+                if ($profile['country_code']==='IN' && in_array($profile['tax_registration_type'],['unregistered','composition'],true) && $component!=='NONE') { $error='Unregistered and composition Indian businesses cannot separately charge GST. Use No tax for these documents.'; break; }
                 $items[] = array_merge($calc,[
-                    'description'=>$description,'quantity'=>round((float)$qtyRaw,3),'unit'=>$unit,
+                    'description'=>$description,'hsn_sac'=>$hsn,'quantity'=>round((float)$qtyRaw,3),'unit'=>$unit,
                     'unit_price'=>round((float)$priceRaw,2),'discount_percent'=>round((float)$discountRaw,4)
                 ]);
             }
@@ -95,14 +111,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'legal_name'=>$profile['legal_name'],'display_name'=>$profile['display_name'],'email'=>$profile['email'],'phone'=>$profile['phone'],
                     'website'=>$profile['website'],'address_line1'=>$profile['address_line1'],'address_line2'=>$profile['address_line2'],
                     'city'=>$profile['city'],'state_region'=>$profile['state_region'],'state_code'=>$profile['state_code'],
-                    'postal_code'=>$profile['postal_code'],'country_code'=>$profile['country_code'],'gstin'=>$profile['gstin'],'pan'=>$profile['pan'],'tax_inclusive'=>(int)$taxInclusive
+                    'postal_code'=>$profile['postal_code'],'country_code'=>$profile['country_code'],'gstin'=>$profile['gstin'],'pan'=>$profile['pan'],'tax_registration_type'=>$profile['tax_registration_type'],'tax_inclusive'=>(int)$taxInclusive
                 ];
-                $clientSnapshot = ['name'=>$client['name'],'company'=>$client['company'],'email'=>$client['email'],'phone'=>$client['phone'],'address'=>$client['address']];
-                $insert = $pdo->prepare('INSERT INTO quotations (workspace_id,client_id,quotation_number,status,currency,tax_inclusive,issue_date,valid_until,subtotal,discount_total,tax_total,grand_total,terms,notes,business_snapshot,client_snapshot,created_by) VALUES (?,?,?,\'draft\',?,?,?,?,?,?,?,?,?,?,?,?,?)');
-                $insert->execute([$workspaceId,$clientId,$quoteNumber,$currency,(int)$taxInclusive,$issueDate,$validUntil ?: null,round($subtotal,2),round($discountTotal,2),round($taxTotal,2),round($grandTotal,2),$terms ?: null,$notes ?: null,json_encode($businessSnapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),json_encode($clientSnapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),(int)$_SESSION['user_id']]);
+                $clientSnapshot = ['name'=>$client['name'],'company'=>$client['company'],'email'=>$client['email'],'phone'=>$client['phone'],'address'=>$client['address'],'gstin'=>$client['gstin'],'country_code'=>$client['country_code'],'state_region'=>$client['state_region'],'state_code'=>$client['state_code']];
+                $insert = $pdo->prepare('INSERT INTO quotations (workspace_id,client_id,quotation_number,status,currency,tax_inclusive,document_type,supply_type,place_of_supply,place_of_supply_code,reverse_charge,issue_date,valid_until,subtotal,discount_total,tax_total,grand_total,terms,notes,business_snapshot,client_snapshot,created_by) VALUES (?,?,?,\'draft\',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                $insert->execute([$workspaceId,$clientId,$quoteNumber,$currency,(int)$taxInclusive,$documentType,$supplyType,$placeOfSupply?:null,$placeOfSupplyCode?:null,(int)$reverseCharge,$issueDate,$validUntil ?: null,round($subtotal,2),round($discountTotal,2),round($taxTotal,2),round($grandTotal,2),$terms ?: null,$notes ?: null,json_encode($businessSnapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),json_encode($clientSnapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),(int)$_SESSION['user_id']]);
                 $quotationId = (int)$pdo->lastInsertId();
-                $itemInsert = $pdo->prepare('INSERT INTO quotation_items (quotation_id,description,quantity,unit,unit_price,discount_percent,discount_amount,tax_rate,tax_component,taxable_amount,tax_amount,line_total,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
-                foreach ($items as $index=>$item) $itemInsert->execute([$quotationId,$item['description'],$item['quantity'],$item['unit'],$item['unit_price'],$item['discount_percent'],$item['discount_amount'],$item['tax_rate'],$item['tax_component'],$item['taxable_amount'],$item['tax_amount'],$item['line_total'],$index]);
+                $itemInsert = $pdo->prepare('INSERT INTO quotation_items (quotation_id,description,hsn_sac,quantity,unit,unit_price,discount_percent,discount_amount,tax_rate,tax_component,taxable_amount,tax_amount,line_total,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                foreach ($items as $index=>$item) $itemInsert->execute([$quotationId,$item['description'],$item['hsn_sac']?:null,$item['quantity'],$item['unit'],$item['unit_price'],$item['discount_percent'],$item['discount_amount'],$item['tax_rate'],$item['tax_component'],$item['taxable_amount'],$item['tax_amount'],$item['line_total'],$index]);
                 log_activity($pdo,'create','quotation',$quotationId,'Created quotation '.$quoteNumber,['currency'=>$currency,'total'=>round($grandTotal,2)]);
                 $pdo->commit();
                 flash('Quotation '.$quoteNumber.' created as a draft.');
@@ -155,11 +171,11 @@ function quoteMoney($amount,$currency){return e($currency).' '.number_format((fl
 <?php if(can('create')):?><div class="modal-backdrop" id="quotation-modal" aria-hidden="true"><section class="modal-card quotation-modal" role="dialog" aria-modal="true" aria-labelledby="quotation-title"><div class="modal-head"><div><h2 id="quotation-title">Create quotation</h2><p class="muted">Add client, items and pricing. This creates a draft quotation.</p></div><button class="icon-button" type="button" data-modal-close aria-label="Close">×</button></div>
 <form method="post" id="quotation-form"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="create"><div class="form-grid">
 <div class="field"><label for="client_id">Client *</label><select name="client_id" id="client_id" required><option value="">Choose a client…</option><?php foreach($clients as $c):?><option value="<?=$c['id']?>"><?=e($c['company'] ? $c['company'].' — '.$c['name'] : $c['name'])?></option><?php endforeach;?></select><?php if(!$clients):?><small class="field-hint">Add a client before creating a quotation.</small><?php endif;?></div>
-<div class="field"><label for="currency">Currency</label><select name="currency" id="currency"><?php foreach($currencies as $c):?><option value="<?=$c?>" <?=$profile['default_currency']===$c?'selected':''?>><?=$c?></option><?php endforeach;?></select></div><div class="field"><label for="tax_inclusive">Tax pricing</label><select name="tax_inclusive" id="tax_inclusive"><option value="1" <?=$profile['default_tax_inclusive']?'selected':''?>>Tax-inclusive (tax already in price)</option><option value="0" <?=!$profile['default_tax_inclusive']?'selected':''?>>Tax-exclusive (add tax to price)</option></select></div>
+<div class="field"><label for="currency">Currency</label><select name="currency" id="currency"><?php foreach($currencies as $c):?><option value="<?=$c?>" <?=$profile['default_currency']===$c?'selected':''?>><?=$c?></option><?php endforeach;?></select></div><div class="field"><label>Document type</label><select name="document_type"><option value="commercial_invoice" <?=$profile['tax_registration_type']==='unregistered'||$profile['tax_registration_type']==='other'?'selected':''?>>Commercial invoice / proposal</option><option value="tax_invoice" <?=$profile['tax_registration_type']==='regular'?'selected':''?>>GST Tax Invoice (regular)</option><option value="bill_of_supply" <?=$profile['tax_registration_type']==='composition'?'selected':''?>>Bill of Supply (composition)</option><option value="export_invoice">Export invoice</option></select></div><div class="field"><label>Supply type</label><select name="supply_type"><option value="domestic">Domestic</option><option value="export">Export</option><option value="exempt">Exempt</option><option value="nil_rated">Nil-rated</option><option value="non_gst">Non-GST</option></select></div><div class="field"><label>Place of supply</label><input name="place_of_supply" maxlength="160"></div><div class="field"><label>Place-of-supply code</label><input name="place_of_supply_code" maxlength="10"></div><div class="field"><label>Reverse charge</label><select name="reverse_charge"><option value="0">No</option><option value="1">Yes</option></select></div><div class="field"><label for="tax_inclusive">Tax pricing</label><select name="tax_inclusive" id="tax_inclusive"><option value="1" <?=$profile['default_tax_inclusive']?'selected':''?>>Tax-inclusive (tax already in price)</option><option value="0" <?=!$profile['default_tax_inclusive']?'selected':''?>>Tax-exclusive (add tax to price)</option></select></div>
 <div class="field"><label for="issue_date">Issue date *</label><input type="date" name="issue_date" id="issue_date" value="<?=e(date('Y-m-d'))?>" required></div>
 <div class="field"><label for="valid_until">Valid until</label><input type="date" name="valid_until" id="valid_until"></div></div>
 <div class="quotation-items-head"><h3>Line items</h3><button class="btn secondary small" type="button" id="add-quotation-item">＋ Add item</button></div>
-<div class="quotation-items-wrap"><table class="quotation-items-table"><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Unit price</th><th>Discount %</th><th>Tax type</th><th>Rate %</th><th></th></tr></thead><tbody id="quotation-items"><tr class="quotation-item"><td><input name="item_description[]" maxlength="500" placeholder="Website design" required></td><td><input name="item_quantity[]" type="number" min="0.001" max="1000000" step="0.001" value="1" required></td><td><input name="item_unit[]" maxlength="40" value="unit"></td><td><input name="item_price[]" type="number" min="0" step="0.01" value="0.00" required></td><td><input name="item_discount[]" type="number" min="0" max="100" step="0.0001" value="0"></td><td><select name="item_tax_component[]"><option value="NONE" data-rate="0">No tax</option><option value="CGST_SGST" data-rate="<?=e(number_format($taxDefaults['CGST_SGST'],4,'.',''))?>">CGST + SGST</option><option value="IGST" data-rate="<?=e(number_format($taxDefaults['IGST'],4,'.',''))?>">IGST</option><option value="VAT" data-rate="<?=e(number_format($taxDefaults['VAT'],4,'.',''))?>">VAT</option><option value="OTHER" data-rate="<?=e(number_format($taxDefaults['OTHER'],4,'.',''))?>">Other</option></select></td><td><input name="item_tax[]" type="number" min="0" max="100" step="0.0001" value="0"></td><td><button type="button" class="icon-button remove-quotation-item" aria-label="Remove item" disabled>×</button></td></tr></tbody></table></div>
+<div class="quotation-items-wrap"><table class="quotation-items-table"><thead><tr><th>Description</th><th>HSN / SAC</th><th>Qty</th><th>Unit</th><th>Unit price</th><th>Discount %</th><th>Tax type</th><th>Rate %</th><th></th></tr></thead><tbody id="quotation-items"><tr class="quotation-item"><td><input name="item_description[]" maxlength="500" placeholder="Website design" required></td><td><input name="item_hsn_sac[]" maxlength="20" placeholder="SAC / HSN"></td><td><input name="item_quantity[]" type="number" min="0.001" max="1000000" step="0.001" value="1" required></td><td><input name="item_unit[]" maxlength="40" value="unit"></td><td><input name="item_price[]" type="number" min="0" step="0.01" value="0.00" required></td><td><input name="item_discount[]" type="number" min="0" max="100" step="0.0001" value="0"></td><td><select name="item_tax_component[]"><option value="NONE" data-rate="0">No tax</option><option value="CGST_SGST" data-rate="<?=e(number_format($taxDefaults['CGST_SGST'],4,'.',''))?>">CGST + SGST</option><option value="IGST" data-rate="<?=e(number_format($taxDefaults['IGST'],4,'.',''))?>">IGST</option><option value="VAT" data-rate="<?=e(number_format($taxDefaults['VAT'],4,'.',''))?>">VAT</option><option value="OTHER" data-rate="<?=e(number_format($taxDefaults['OTHER'],4,'.',''))?>">Other</option></select></td><td><input name="item_tax[]" type="number" min="0" max="100" step="0.0001" value="0"></td><td><button type="button" class="icon-button remove-quotation-item" aria-label="Remove item" disabled>×</button></td></tr></tbody></table></div>
 <div class="form-grid quotation-extra"><div class="field wide"><label for="terms">Terms and payment conditions</label><textarea name="terms" id="terms" rows="2" placeholder="Payment schedule, delivery conditions…"></textarea></div><div class="field wide"><label for="notes">Notes for client</label><textarea name="notes" id="notes" rows="2"></textarea></div></div>
 <p class="muted small">Select the tax treatment and enter the applicable rate manually for each line. For CGST + SGST, enter the combined rate; it will be split equally in the document. The quote captures business and client details as a snapshot.</p>
 <div class="modal-actions"><button class="btn secondary" type="button" data-modal-close>Cancel</button><button class="btn primary" type="submit" <?=$clients?'':'disabled'?>>Save draft quotation</button></div></form></section></div><?php endif;?>
