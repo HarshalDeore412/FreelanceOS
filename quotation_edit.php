@@ -60,6 +60,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if($description===''||strlen($description)>500||strlen($hsn)>20||!is_numeric($qty)||(float)$qty<=0||(float)$qty>1000000||!is_numeric($price)||(float)$price<0||(float)$price>999999999999||!is_numeric($discount)||(float)$discount<0||(float)$discount>100||!is_numeric($rate)||(float)$rate<0||(float)$rate>100||!in_array($component,['NONE','CGST_SGST','IGST','VAT','OTHER'],true)){$error='Check item descriptions, quantities, prices, discounts and tax details.';break;}
    try{$calc=billingCalculateLine(round((float)$qty,3),round((float)$price,2),round((float)$discount,4),round((float)$rate,4),(bool)$taxInclusive,$component);}
    catch(InvalidArgumentException $e){$error=$e->getMessage();break;}
+   if(($quote['supply_type']??'')==='non_gst'&&$component!=='NONE'){$error='Non-GST supplies cannot have tax added in this document workflow.';break;}
    if(($quote['document_type']??'')==='bill_of_supply'&&$component!=='NONE'){$error='Bill of Supply documents cannot separately charge GST.';break;}
    if($profile['country_code']==='IN'&&in_array($profile['tax_registration_type'],['unregistered','composition'],true)&&$component!=='NONE'){$error='Unregistered and composition Indian businesses cannot separately charge GST. Use No tax.';break;}
    if($profile['country_code']==='IN'&&($quote['document_type']??'')==='tax_invoice'&&$profile['tax_registration_type']==='regular'){
