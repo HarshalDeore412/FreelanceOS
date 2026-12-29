@@ -51,7 +51,7 @@ The repository currently contains the first PHP/MySQL prototype:
 
 For local development only, keep the server bound to loopback. Before public hosting, implement and verify workspace authorization, HTTPS, secure session cookies, login throttling, protected uploads, backups and the production setup guard.
 
-## Development policy
+## Phase 0 local verification\n\nFollow [docs/PHASE_0_LOCAL_TESTS.md](docs/PHASE_0_LOCAL_TESTS.md) for repeatable WSL startup, installation, authentication, module, CSV-import, error-handling and database backup/restore checks. Phase 0 code changes are committed, but the local browser/database smoke tests must still be run in your WSL environment before Phase 0 can be signed off.\n\n## Development policy
 
 - Follow the approved requirements and phase exit criteria in `docs/PROJECT_REQUIREMENTS.md`.
 - Keep the stack lightweight: PHP, MySQL, HTML, CSS and vanilla JavaScript.
