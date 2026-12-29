@@ -60,6 +60,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($profile['country_code']==='IN' && $profile['tax_registration_type']==='composition' && $documentType!=='bill_of_supply') $error = 'A composition taxpayer must use a Bill of Supply for domestic supplies.';
         elseif ($documentType==='tax_invoice' && $profile['tax_registration_type']!=='regular') $error = 'A GST Tax Invoice requires regular GST registration.';
         elseif ($documentType==='bill_of_supply' && !($profile['tax_registration_type']==='composition'||($profile['tax_registration_type']==='regular'&&in_array($supplyType,['exempt','nil_rated'],true)))) $error = 'A Bill of Supply is available for composition businesses or regular registrants issuing exempt/nil-rated supplies.';
+        elseif (in_array($profile['tax_registration_type'],['regular','composition'],true) && $profile['country_code']==='IN' && (!preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/',$profile['gstin']??'') || !preg_match('/^[0-9]{2}$/',$profile['state_code']??'') || substr((string)$profile['gstin'],0,2)!==(string)$profile['state_code'])) $error = 'Complete a valid GSTIN and matching two-digit supplier state code in Business Settings.';
+        elseif ($documentType==='tax_invoice' && $profile['country_code']==='IN' && ($placeOfSupply==='' || !preg_match('/^[0-9]{2}$/',$placeOfSupplyCode))) $error = 'For an Indian GST Tax Invoice, enter the place of supply and its two-digit state code.';
+        elseif ($client['country_code']==='IN' && !empty($client['gstin']) && !preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/',$client['gstin'])) $error = 'The recipient GSTIN must be a valid 15-character GSTIN.';
         elseif (!valid_date_or_empty($issueDate) || $issueDate === '') $error = 'Enter a valid issue date.';
         elseif ($validUntil !== '' && (!valid_date_or_empty($validUntil) || $validUntil < $issueDate)) $error = 'Validity date must be valid and on or after the issue date.';
         elseif (!is_array($descriptions) || count($descriptions) < 1 || count($descriptions) > 30) $error = 'Add between 1 and 30 quotation items.';
@@ -85,6 +88,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } catch (InvalidArgumentException $e) {
                     $error = $e->getMessage();
                     break;
+                }
+                if ($profile['country_code']==='IN' && $documentType==='tax_invoice' && $profile['tax_registration_type']==='regular') {
+                    if (in_array($component,['VAT','OTHER'],true)) { $error='Indian GST Tax Invoices must use CGST + SGST, IGST or No tax; VAT/Other are not GST components.'; break; }
+                    if ($supplyType==='domestic' && (float)$taxRaw>0) { $expected=$placeOfSupplyCode===$profile['state_code']?'CGST_SGST':'IGST'; if($component!==$expected){$error='Tax component does not match the supplier state and place-of-supply state. Use '.$expected.' for this supply.'; break;} }
+                    if ($supplyType==='export' && $component==='CGST_SGST') { $error='Export supplies cannot use CGST + SGST treatment.'; break; }
                 }
                 if ($documentType==='bill_of_supply' && $component!=='NONE') { $error='Bill of Supply documents cannot separately charge GST.'; break; }
                 if ($profile['country_code']==='IN' && in_array($profile['tax_registration_type'],['unregistered','composition'],true) && $component!=='NONE') { $error='Unregistered and composition Indian businesses cannot separately charge GST. Use No tax for these documents.'; break; }
