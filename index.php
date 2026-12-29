@@ -82,6 +82,7 @@ $flash = get_flash();
         <a href="quotations.php">▧ <span>Quotations</span></a>
         <a href="invoices.php">▤ <span>Invoices</span></a>
         <a href="expenses.php">₹ <span>Expenses</span></a>
+        <a href="reports.php">▥ <span>Reports</span></a>
         <a href="index.php#billing">₹ <span>Billing</span></a>
         <?php if (can('manage_team')): ?><a href="team.php">♧ <span>Team</span></a><?php endif; ?>
         <?php if (can('manage_workspace')): ?><a href="settings.php">⚙ <span>Business settings</span></a><?php endif; ?>
