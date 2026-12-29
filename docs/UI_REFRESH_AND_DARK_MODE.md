@@ -54,3 +54,22 @@ Browser visual regression testing has not been run by the remote GitHub update; 
 - Check dashboard outstanding amounts after a partial payment, a fully paid invoice, a draft invoice and a cancelled invoice.
 - Search for a known lead/client/project/task and then search for a value with no matches; clear the search and confirm all current-view rows return.
 - Confirm status pills display readable labels such as “In progress” and “On hold”.
+
+
+## Liquid-glass visual layer
+
+- Added an Apple Liquid Glass-inspired visual treatment using translucent surfaces, subtle background blur/saturation, thin highlight borders and soft layered shadows.
+- Sidebar, page header, dashboard cards, quick links, theme control and modal surfaces use restrained glass styling.
+- Added a slowly drifting ambient background glow, gentle page entrance motion, card lift and button press feedback.
+- Light and dark themes both have glass surface tokens; invoice and quotation document sheets remain white for reliable print/PDF output.
+- Uses CSS only; no external libraries, fonts, images or paid services.
+- Respects `prefers-reduced-motion`; browsers without backdrop-filter receive opaque fallback surfaces.
+- This is an Apple-inspired aesthetic, not Apple's proprietary operating system UI or a claim of exact native Liquid Glass behavior.
+
+### Visual checks still required locally
+
+- Check the dashboard and navigation in light and dark themes.
+- Open and close Add Lead, Add Client, Add Project, quotation, invoice and expense modals.
+- Confirm form text and table contrast remains readable over translucent surfaces.
+- Check the sticky mobile navigation and theme toggle at narrow widths.
+- Print invoice and quotation PDFs and confirm their document sheets remain white.
