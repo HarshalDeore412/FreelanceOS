@@ -98,7 +98,7 @@ $clientAddress=array_filter([($client['address']??null),($client['email']??null)
 <section class="quotation-parties">
 <div><h3>Prepared for</h3><strong><?=qv($client['company']??$client['name']??$q['client_name'])?></strong>
 <?php if(!empty($client['company'])&&!empty($client['name'])):?><p><?=qv($client['name'])?></p><?php endif;?>
-<?php foreach($clientAddress as $line):?><p><?=e($line)?></p><?php endforeach;?>
+<?php foreach($clientAddress as $line):?><p><?=e($line)?></p><?php endforeach;?><?php if(!empty($client['state_region'])||!empty($client['country_code'])):?><p><?=qv($client['state_region']??'')?> <?=qv($client['country_code']??'')?></p><?php endif;?><?php if(!empty($client['gstin'])):?><p>GSTIN / tax number: <?=qv($client['gstin'])?></p><?php endif;?>
 </div>
 <div><h3>Prepared by</h3><strong><?=qv($business['display_name']??$business['legal_name']??null)?></strong>
 <div class="quotation-contact">
