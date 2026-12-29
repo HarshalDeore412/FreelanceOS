@@ -218,3 +218,16 @@ tbody tr:hover{background:var(--surface-soft)}
 :root[data-theme="dark"] .invoice-paper td,:root[data-theme="dark"] .invoice-paper th,:root[data-theme="dark"] .quotation-paper td,:root[data-theme="dark"] .quotation-paper th{border-color:#e5eaf0}
 :root[data-theme="dark"] .invoice-paper .invoice-business-name,:root[data-theme="dark"] .quotation-paper .quotation-brand h2{color:#172033!important}
 :root[data-theme="dark"] .invoice-paper .invoice-party h3,:root[data-theme="dark"] .quotation-paper .quotation-parties h3{color:#78869a}
+
+/* Final responsive refinements */
+.topbar{position:relative}
+@media(max-width:700px){
+ .sidebar-bottom{display:flex;justify-content:flex-end;margin-top:5px;padding-top:4px;border-top:1px solid rgba(255,255,255,.12)}
+ .sidebar-bottom .user-chip{display:none}
+ .sidebar-bottom .logout-form .logout{padding:5px 8px;text-align:right;font-size:11px}
+ .topbar>.theme-toggle{right:0;top:-2px}
+ .topbar h1{padding-right:92px}
+ .table-wrap{max-width:100%}
+ .header-actions{gap:7px}
+ .header-actions .btn{font-size:11px;padding:9px 10px}
+}
