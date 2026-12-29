@@ -1,0 +1,169 @@
+<?php
+require __DIR__ . '/includes/bootstrap.php';
+require_login();
+$workspaceId = current_workspace_id();
+$error = '';
+$currencies = ['INR','USD','GBP','EUR','AUD'];
+$profileStmt = $pdo->prepare('SELECT * FROM business_profiles WHERE workspace_id=? LIMIT 1');
+$profileStmt->execute([$workspaceId]);
+$profile = $profileStmt->fetch();
+if (!$profile) { http_response_code(503); exit('Business profile is not configured. Open Business settings first.'); }
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verify_csrf();
+    $action = (string)($_POST['action'] ?? '');
+    if ($action === 'create') {
+        require_permission('create');
+        $clientId = filter_var($_POST['client_id'] ?? null, FILTER_VALIDATE_INT);
+        $currency = (string)($_POST['currency'] ?? $profile['default_currency']);
+        $issueDate = (string)($_POST['issue_date'] ?? date('Y-m-d'));
+        $validUntil = (string)($_POST['valid_until'] ?? '');
+        $terms = trim((string)($_POST['terms'] ?? ''));
+        $notes = trim((string)($_POST['notes'] ?? ''));
+        $descriptions = $_POST['item_description'] ?? [];
+        $quantities = $_POST['item_quantity'] ?? [];
+        $units = $_POST['item_unit'] ?? [];
+        $prices = $_POST['item_price'] ?? [];
+        $discounts = $_POST['item_discount'] ?? [];
+        $taxRates = $_POST['item_tax'] ?? [];
+
+        $clientStmt = $pdo->prepare('SELECT id,name,company,email,phone,address FROM clients WHERE id=? AND workspace_id=? LIMIT 1');
+        $clientStmt->execute([(int)$clientId, $workspaceId]);
+        $client = $clientStmt->fetch();
+
+        if (!$clientId || !$client) $error = 'Choose a valid client from this workspace.';
+        elseif (!in_array($currency, $currencies, true)) $error = 'Choose a supported quotation currency.';
+        elseif (!valid_date_or_empty($issueDate) || $issueDate === '') $error = 'Enter a valid issue date.';
+        elseif ($validUntil !== '' && (!valid_date_or_empty($validUntil) || $validUntil < $issueDate)) $error = 'Validity date must be valid and on or after the issue date.';
+        elseif (!is_array($descriptions) || count($descriptions) < 1 || count($descriptions) > 30) $error = 'Add between 1 and 30 quotation items.';
+
+        $items = [];
+        $subtotal = 0.0; $discountTotal = 0.0; $taxTotal = 0.0; $grandTotal = 0.0;
+        if ($error === '') {
+            foreach ($descriptions as $i => $rawDescription) {
+                $description = trim((string)$rawDescription);
+                $qtyRaw = trim((string)($quantities[$i] ?? '1'));
+                $unit = trim((string)($units[$i] ?? 'unit')) ?: 'unit';
+                $priceRaw = trim((string)($prices[$i] ?? '0'));
+                $discountRaw = trim((string)($discounts[$i] ?? '0'));
+                $taxRaw = trim((string)($taxRates[$i] ?? '0'));
+                if ($description === '' && $priceRaw === '' && $qtyRaw === '') continue;
+                if ($description === '' || strlen($description) > 500 || !is_numeric($qtyRaw) || (float)$qtyRaw <= 0 || (float)$qtyRaw > 1000000 || !is_numeric($priceRaw) || (float)$priceRaw < 0 || (float)$priceRaw > 999999999999 || !is_numeric($discountRaw) || (float)$discountRaw < 0 || (float)$discountRaw > 100 || !is_numeric($taxRaw) || (float)$taxRaw < 0 || (float)$taxRaw > 100) {
+                    $error = 'Check item descriptions, quantities, prices, discounts and tax rates. Values must be within the allowed ranges.';
+                    break;
+                }
+                $qty = round((float)$qtyRaw, 3);
+                $unitPrice = round((float)$priceRaw, 2);
+                $discountPercent = round((float)$discountRaw, 4);
+                $taxRate = round((float)$taxRaw, 4);
+                $gross = round($qty * $unitPrice, 2);
+                $discountAmount = round($gross * $discountPercent / 100, 2);
+                $afterDiscount = max(0, round($gross - $discountAmount, 2));
+                if ((int)$profile['default_tax_inclusive'] === 1 && $taxRate > 0) {
+                    $taxable = round($afterDiscount / (1 + $taxRate / 100), 2);
+                    $taxAmount = round($afterDiscount - $taxable, 2);
+                    $lineTotal = $afterDiscount;
+                } else {
+                    $taxable = $afterDiscount;
+                    $taxAmount = round($taxable * $taxRate / 100, 2);
+                    $lineTotal = round($taxable + $taxAmount, 2);
+                }
+                $items[] = ['description'=>$description,'quantity'=>$qty,'unit'=>$unit,'unit_price'=>$unitPrice,'discount_percent'=>$discountPercent,'discount_amount'=>$discountAmount,'tax_rate'=>$taxRate,'taxable_amount'=>$taxable,'tax_amount'=>$taxAmount,'line_total'=>$lineTotal];
+                $subtotal += $gross; $discountTotal += $discountAmount; $taxTotal += $taxAmount; $grandTotal += $lineTotal;
+            }
+            if (!$items && $error === '') $error = 'Add at least one complete quotation item.';
+        }
+
+        if ($error === '') {
+            try {
+                $pdo->beginTransaction();
+                $lock = $pdo->prepare('SELECT quotation_prefix,next_quotation_number FROM business_profiles WHERE workspace_id=? FOR UPDATE');
+                $lock->execute([$workspaceId]);
+                $sequence = $lock->fetch();
+                if (!$sequence) throw new RuntimeException('Business numbering settings are missing.');
+                $quoteNumber = $sequence['quotation_prefix'] . '-' . str_pad((string)$sequence['next_quotation_number'], 5, '0', STR_PAD_LEFT);
+                $increment = $pdo->prepare('UPDATE business_profiles SET next_quotation_number=next_quotation_number+1 WHERE workspace_id=?');
+                $increment->execute([$workspaceId]);
+                $businessSnapshot = [
+                    'legal_name'=>$profile['legal_name'],'display_name'=>$profile['display_name'],'email'=>$profile['email'],'phone'=>$profile['phone'],
+                    'website'=>$profile['website'],'address_line1'=>$profile['address_line1'],'address_line2'=>$profile['address_line2'],
+                    'city'=>$profile['city'],'state_region'=>$profile['state_region'],'state_code'=>$profile['state_code'],
+                    'postal_code'=>$profile['postal_code'],'country_code'=>$profile['country_code'],'gstin'=>$profile['gstin'],'pan'=>$profile['pan']
+                ];
+                $clientSnapshot = ['name'=>$client['name'],'company'=>$client['company'],'email'=>$client['email'],'phone'=>$client['phone'],'address'=>$client['address']];
+                $insert = $pdo->prepare('INSERT INTO quotations (workspace_id,client_id,quotation_number,status,currency,issue_date,valid_until,subtotal,discount_total,tax_total,grand_total,terms,notes,business_snapshot,client_snapshot,created_by) VALUES (?,?,?,\'draft\',?,?,?,?,?,?,?,?,?,?,?,?)');
+                $insert->execute([$workspaceId,$clientId,$quoteNumber,$currency,$issueDate,$validUntil ?: null,round($subtotal,2),round($discountTotal,2),round($taxTotal,2),round($grandTotal,2),$terms ?: null,$notes ?: null,json_encode($businessSnapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),json_encode($clientSnapshot,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),(int)$_SESSION['user_id']]);
+                $quotationId = (int)$pdo->lastInsertId();
+                $itemInsert = $pdo->prepare('INSERT INTO quotation_items (quotation_id,description,quantity,unit,unit_price,discount_percent,discount_amount,tax_rate,taxable_amount,tax_amount,line_total,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+                foreach ($items as $index=>$item) $itemInsert->execute([$quotationId,$item['description'],$item['quantity'],$item['unit'],$item['unit_price'],$item['discount_percent'],$item['discount_amount'],$item['tax_rate'],$item['taxable_amount'],$item['tax_amount'],$item['line_total'],$index]);
+                log_activity($pdo,'create','quotation',$quotationId,'Created quotation '.$quoteNumber,['currency'=>$currency,'total'=>round($grandTotal,2)]);
+                $pdo->commit();
+                flash('Quotation '.$quoteNumber.' created as a draft.');
+                header('Location: quotations.php'); exit;
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                error_log('[FreelanceOS] Quotation creation failed: '.$e->getMessage());
+                $error = 'Could not create the quotation. Check the database migration and try again.';
+            }
+        }
+    } elseif ($action === 'status') {
+        require_permission('update');
+        $id = filter_var($_POST['quotation_id'] ?? null, FILTER_VALIDATE_INT);
+        $newStatus = (string)($_POST['status'] ?? '');
+        $allowed = ['sent','accepted','rejected','cancelled'];
+        if (!$id || !in_array($newStatus,$allowed,true)) $error = 'Invalid quotation action.';
+        else {
+            $find = $pdo->prepare('SELECT id,status,quotation_number FROM quotations WHERE id=? AND workspace_id=?');
+            $find->execute([$id,$workspaceId]); $quote=$find->fetch();
+            $transitions = ['draft'=>['sent','cancelled'],'sent'=>['accepted','rejected','cancelled']];
+            if (!$quote || !in_array($newStatus,$transitions[$quote['status']] ?? [],true)) $error = 'This quotation status change is not allowed.';
+            else {
+                $update=$pdo->prepare('UPDATE quotations SET status=? WHERE id=? AND workspace_id=?');
+                $update->execute([$newStatus,$id,$workspaceId]);
+                log_activity($pdo,'status_change','quotation',$id,'Changed quotation '.$quote['quotation_number'].' to '.$newStatus);
+                flash('Quotation status updated.');
+                header('Location: quotations.php'); exit;
+            }
+        }
+    } else { http_response_code(400); exit('Unsupported action.'); }
+}
+
+$clientsStmt=$pdo->prepare('SELECT id,name,company,email FROM clients WHERE workspace_id=? ORDER BY name');
+$clientsStmt->execute([$workspaceId]); $clients=$clientsStmt->fetchAll();
+$listStmt=$pdo->prepare('SELECT q.*,c.name AS client_name,c.company AS client_company FROM quotations q JOIN clients c ON c.id=q.client_id AND c.workspace_id=q.workspace_id WHERE q.workspace_id=? ORDER BY q.id DESC LIMIT 200');
+$listStmt->execute([$workspaceId]); $quotations=$listStmt->fetchAll();
+$flash=get_flash();
+function quoteMoney($amount,$currency){return e($currency).' '.number_format((float)$amount,2);}
+?>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quotations · FreelanceOS</title><link rel="stylesheet" href="assets/css/app.css"><script defer src="assets/js/app.js"></script></head>
+<body><div class="layout"><aside class="sidebar"><a class="brand" href="index.php"><span class="brand-mark">F</span><span>FreelanceOS<small>WORKSPACE</small></span></a><nav>
+<a href="index.php">▦ <span>Overview</span></a><a href="manage.php?module=leads">◎ <span>Leads</span></a><a href="manage.php?module=clients">♙ <span>Clients</span></a><a href="manage.php?module=projects">▤ <span>Projects</span></a><a href="manage.php?module=tasks">☑ <span>Tasks</span></a><a class="active" href="quotations.php">▧ <span>Quotations</span></a><?php if(can('manage_team')):?><a href="team.php">♧ <span>Team</span></a><?php endif;?><?php if(can('manage_workspace')):?><a href="settings.php">⚙ <span>Business settings</span></a><?php endif;?>
+</nav><div class="sidebar-bottom"><div class="user-chip"><span class="avatar"><?=e(strtoupper(substr($_SESSION['user_name'],0,1)))?></span><span><?=e($_SESSION['user_name'])?><small><?=e(ucwords(str_replace('_',' ',current_workspace_role())))?></small></span></div><form method="post" action="logout.php" class="logout-form"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><button class="logout" type="submit">Sign out ↗</button></form></div></aside>
+<main class="main"><header class="topbar"><div><p class="eyebrow"><?=e($_SESSION['workspace_name'] ?? 'WORKSPACE')?> / BILLING</p><h1>Quotations</h1><p class="muted">Prepare priced proposals for clients and track their decisions.</p></div><?php if(can('create')):?><button class="btn primary" type="button" data-modal-open="quotation-modal">＋ Create quotation</button><?php endif;?></header>
+<?php if($flash):?><div class="alert" role="status"><?=e($flash['message'])?></div><?php endif;?><?php if($error):?><div class="alert error" role="alert"><?=e($error)?></div><?php endif;?>
+<section class="panel"><div class="panel-head"><div><h2>Recent quotations</h2><p class="muted">Up to 200 newest quotations. Issued documents retain the business and client details captured at creation.</p></div><span class="record-count"><?=count($quotations)?> records</span></div><div class="table-wrap"><table><thead><tr><th>Number</th><th>Client</th><th>Issue date</th><th>Valid until</th><th>Total</th><th>Status</th><th>Action</th></tr></thead><tbody>
+<?php foreach($quotations as $q):?><tr><td><b><?=e($q['quotation_number'])?></b></td><td><?=e($q['client_company'] ?: $q['client_name'])?></td><td><?=e($q['issue_date'])?></td><td><?=e($q['valid_until'] ?: '—')?></td><td><?=quoteMoney($q['grand_total'],$q['currency'])?></td><td><span class="pill"><?=e(ucfirst($q['status']))?></span></td><td><?php $next=['draft'=>['sent'=>'Mark sent','cancelled'=>'Cancel'],'sent'=>['accepted'=>'Accept','rejected'=>'Reject','cancelled'=>'Cancel']][$q['status']]??[];if($next && can('update')):?><form method="post" class="inline-action"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="status"><input type="hidden" name="quotation_id" value="<?=$q['id']?>"><select name="status" aria-label="Change quotation status"><?php foreach($next as $v=>$label):?><option value="<?=e($v)?>"><?=e($label)?></option><?php endforeach;?></select><button class="btn small secondary" type="submit">Update</button></form><?php else:?>—<?php endif;?></td></tr><?php endforeach;?>
+<?php if(!$quotations):?><tr><td colspan="7"><div class="empty compact"><b>No quotations yet</b><p>Create your first quotation using the button above.</p></div></td></tr><?php endif;?></tbody></table></div></section>
+<?php if(can('create')):?><div class="modal-backdrop" id="quotation-modal" aria-hidden="true"><section class="modal-card quotation-modal" role="dialog" aria-modal="true" aria-labelledby="quotation-title"><div class="modal-head"><div><h2 id="quotation-title">Create quotation</h2><p class="muted">Add client, items and pricing. This creates a draft quotation.</p></div><button class="icon-button" type="button" data-modal-close aria-label="Close">×</button></div>
+<form method="post" id="quotation-form"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="create"><div class="form-grid">
+<div class="field"><label for="client_id">Client *</label><select name="client_id" id="client_id" required><option value="">Choose a client…</option><?php foreach($clients as $c):?><option value="<?=$c['id']?>"><?=e($c['company'] ? $c['company'].' — '.$c['name'] : $c['name'])?></option><?php endforeach;?></select><?php if(!$clients):?><small class="field-hint">Add a client before creating a quotation.</small><?php endif;?></div>
+<div class="field"><label for="currency">Currency</label><select name="currency" id="currency"><?php foreach($currencies as $c):?><option value="<?=$c?>" <?=$profile['default_currency']===$c?'selected':''?>><?=$c?></option><?php endforeach;?></select></div>
+<div class="field"><label for="issue_date">Issue date *</label><input type="date" name="issue_date" id="issue_date" value="<?=e(date('Y-m-d'))?>" required></div>
+<div class="field"><label for="valid_until">Valid until</label><input type="date" name="valid_until" id="valid_until"></div></div>
+<div class="quotation-items-head"><h3>Line items</h3><button class="btn secondary small" type="button" id="add-quotation-item">＋ Add item</button></div>
+<div class="quotation-items-wrap"><table class="quotation-items-table"><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Unit price</th><th>Discount %</th><th>Tax %</th><th></th></tr></thead><tbody id="quotation-items"><tr class="quotation-item"><td><input name="item_description[]" maxlength="500" placeholder="Website design" required></td><td><input name="item_quantity[]" type="number" min="0.001" max="1000000" step="0.001" value="1" required></td><td><input name="item_unit[]" maxlength="40" value="unit"></td><td><input name="item_price[]" type="number" min="0" step="0.01" value="0.00" required></td><td><input name="item_discount[]" type="number" min="0" max="100" step="0.0001" value="0"></td><td><input name="item_tax[]" type="number" min="0" max="100" step="0.0001" value="0"></td><td><button type="button" class="icon-button remove-quotation-item" aria-label="Remove item" disabled>×</button></td></tr></tbody></table></div>
+<div class="form-grid quotation-extra"><div class="field wide"><label for="terms">Terms and payment conditions</label><textarea name="terms" id="terms" rows="2" placeholder="Payment schedule, delivery conditions…"></textarea></div><div class="field wide"><label for="notes">Notes for client</label><textarea name="notes" id="notes" rows="2"></textarea></div></div>
+<p class="muted small">Tax-exclusive calculation is used unless your Business Settings specify tax-inclusive pricing. Confirm the correct tax rate and treatment before sending. The quote captures business and client details as a snapshot.</p>
+<div class="modal-actions"><button class="btn secondary" type="button" data-modal-close>Cancel</button><button class="btn primary" type="submit" <?=$clients?'':'disabled'?>>Save draft quotation</button></div></form></section></div><?php endif;?>
+</main></div>
+<script>
+document.addEventListener('DOMContentLoaded',function(){
+ const body=document.getElementById('quotation-items'), add=document.getElementById('add-quotation-item');
+ if(!body||!add)return;
+ function refresh(){const rows=body.querySelectorAll('.quotation-item');rows.forEach(row=>{const btn=row.querySelector('.remove-quotation-item');if(btn)btn.disabled=rows.length===1;});}
+ add.addEventListener('click',function(){if(body.querySelectorAll('.quotation-item').length>=30)return;const row=body.querySelector('.quotation-item').cloneNode(true);row.querySelectorAll('input').forEach(input=>{if(input.name==='item_quantity[]')input.value='1';else if(input.name==='item_unit[]')input.value='unit';else if(input.name==='item_price[]')input.value='0.00';else if(input.name==='item_description[]')input.value='';else input.value='0';});body.appendChild(row);refresh();});
+ body.addEventListener('click',function(event){const button=event.target.closest('.remove-quotation-item');if(button&&body.querySelectorAll('.quotation-item').length>1){button.closest('.quotation-item').remove();refresh();}});
+ refresh();
+});
+</script></body></html>
