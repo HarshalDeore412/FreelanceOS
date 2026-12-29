@@ -133,7 +133,7 @@ tbody tr:hover{background:var(--surface-soft)}
 .empty{color:var(--muted)}
 .role-grid>div{border-color:var(--line);border-radius:11px;background:var(--surface-soft)}
 .credential-panel code{background:var(--surface-soft);color:var(--ink)}
-.theme-toggle{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:600 12px/1.2 inherit;cursor:pointer;white-space:nowrap}
+.theme-toggle{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:600 12px/1.2 system-ui,-apple-system,'Segoe UI',sans-serif;cursor:pointer;white-space:nowrap}
 .theme-toggle:hover{border-color:var(--blue);background:var(--surface-soft)}
 .theme-toggle .theme-icon{font-size:15px;line-height:1}
 .topbar>.theme-toggle{margin-left:auto;flex:none}
