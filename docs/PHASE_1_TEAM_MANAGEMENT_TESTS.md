@@ -45,7 +45,7 @@ SHOW COLUMNS FROM users LIKE 'must_change_password';
 5. Choose the **Read-only** role for the first test.
 6. After saving, copy the temporary password shown on screen. It is displayed only once; store it securely for this local test.
 7. Confirm the new member appears as Active with the Read-only role.
-8. Sign out and sign in using the new member account in a separate browser profile/private window.
+8. Sign out and sign in using the new member account in a separate browser profile/private window. The new member must be redirected to Change your password before they can access the workspace.
 9. Confirm the member can view the dashboard and existing workspace records but cannot see Add/Import controls.
 10. Try opening `team.php` directly as the read-only member. Access must be denied.
 
@@ -92,7 +92,7 @@ The add, role-change and activation/deactivation actions should be recorded agai
 ## Current limitations
 
 - Team members are created directly, not emailed an invitation. For a new account, a random temporary password is shown once to the owner for secure manual handoff.
-- Password change/reset screens are not implemented yet. Do not reuse the temporary password outside this local test.
+- A password-change screen is available, and newly created accounts must change their temporary password at first sign-in. Self-service password reset is not implemented yet.
 - Workspace switching and workspace creation UI are not implemented yet.
 - Team members currently share the existing workspace-level operational record permissions; project/task assignment restrictions and granular financial permissions are future work.
 - Do not expose this application publicly or use it for sensitive client records until the remaining security and isolation tests pass.
