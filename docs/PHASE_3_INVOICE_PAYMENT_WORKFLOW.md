@@ -24,3 +24,20 @@ The migration adds quotation linkage, currency, discount and grand totals, terms
 
 ## Important
 The migration is a one-time schema change and is not safe to run twice. Take a verified backup first. Application code and local testing are a separate step; do not treat the migration alone as a completed invoice workflow.
+
+## Application implementation
+
+The first application screens are now available:
+- `invoices.php`: invoice register, standalone invoice creation, accepted-quotation conversion, payment totals and balance.
+- `invoice_view.php`: invoice detail, A4 browser print / Save PDF, payment history and payment recording.
+- Navigation links have been added across the main workspace pages.
+
+### Current behavior
+- New invoices are saved as drafts and receive the next configured invoice number.
+- Accepted quotations can be converted once; their saved line items and business/client snapshots are copied.
+- Payments are recorded in the existing `payments` table and cannot exceed the outstanding invoice balance.
+- Invoice status becomes Partial or Paid after a payment; draft invoices can be marked Sent or Cancelled.
+- Print output uses the browser print dialog; it is not a server-generated PDF download.
+
+### Local verification required
+Run PHP lint after pulling. Then test standalone invoice creation, accepted quote conversion, sequential numbering, partial payment, final payment, overpayment rejection, print layout and read-only permissions. Do not issue a real invoice until totals, tax and customer details are verified.
