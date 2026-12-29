@@ -28,3 +28,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .credential-panel code{display:inline-block;padding:5px 8px;border-radius:6px;background:#f1f4f8;overflow-wrap:anywhere}
 @media(max-width:850px){.role-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.role-grid{grid-template-columns:1fr}.member-action-form{min-width:300px}}
+
+/* Business profile and billing configuration */
+.settings-section{margin-bottom:16px}
+.settings-section .panel-head{margin-bottom:18px}
+.field-hint{font-size:10px;color:var(--muted)}
+.check-field{display:flex;align-items:center;gap:9px;align-self:center;font-size:12px;color:#536174}
+.check-field input{width:16px;height:16px}
+.table-input{width:130px;max-width:100%;padding:8px;border:1px solid #dce3eb;border-radius:7px;font:inherit}
+.settings-actions{display:flex;justify-content:flex-end;padding:4px 0 28px}
+.settings-section table td{vertical-align:middle}
