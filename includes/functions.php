@@ -1,49 +1,52 @@
 <?php
 declare(strict_types=1);
-
-function e(mixed $value): string {
-    return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-}
-
-function csrf_token(): string {
-    if (empty($_SESSION['csrf'])) {
-        $_SESSION['csrf'] = bin2hex(random_bytes(32));
-    }
-    return $_SESSION['csrf'];
-}
-
+function e(mixed $value): string { return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
+function csrf_token(): string { if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32)); return $_SESSION['csrf']; }
 function verify_csrf(): void {
     $submitted = $_POST['_csrf'] ?? '';
     if (!is_string($submitted) || !isset($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], $submitted)) {
-        http_response_code(419);
-        exit('Your session expired or the request could not be verified. Refresh the page and try again.');
+        http_response_code(419); exit('Your session expired or the request could not be verified. Refresh the page and try again.');
     }
 }
-
 function require_login(): void {
-    if (empty($_SESSION['user_id'])) {
-        header('Location: login.php');
-        exit;
-    }
+    global $pdo;
+    if (empty($_SESSION['user_id'])) { header('Location: login.php'); exit; }
+    $stmt = $pdo->prepare("SELECT wm.workspace_id, wm.role, w.name AS workspace_name FROM workspace_memberships wm INNER JOIN workspaces w ON w.id=wm.workspace_id WHERE wm.user_id=? AND wm.status='active' ORDER BY (wm.workspace_id=?) DESC, wm.joined_at ASC");
+    $stmt->execute([(int)$_SESSION['user_id'], (int)($_SESSION['workspace_id'] ?? 0)]);
+    $memberships = $stmt->fetchAll();
+    if (!$memberships) { $_SESSION=[]; session_destroy(); http_response_code(403); exit('Your account does not have an active workspace membership. Contact the workspace owner.'); }
+    $membership=$memberships[0];
+    $_SESSION['workspace_id']=(int)$membership['workspace_id'];
+    $_SESSION['workspace_name']=$membership['workspace_name'];
+    $_SESSION['workspace_role']=$membership['role'];
 }
-
-function flash(string $message, string $type = 'success'): void {
-    $_SESSION['flash'] = ['message' => $message, 'type' => $type];
+function current_workspace_id(): int {
+    if (empty($_SESSION['workspace_id'])) { http_response_code(403); exit('No active workspace is selected.'); }
+    return (int)$_SESSION['workspace_id'];
 }
-
-function get_flash(): ?array {
-    $f = $_SESSION['flash'] ?? null;
-    unset($_SESSION['flash']);
-    return $f;
+function current_workspace_role(): string { return (string)($_SESSION['workspace_role'] ?? ''); }
+function can(string $permission): bool {
+    $permissions=[
+        'owner'=>['view','create','update','delete','manage_team','manage_workspace'],
+        'administrator'=>['view','create','update','delete','manage_team','manage_workspace'],
+        'manager'=>['view','create','update'],
+        'member'=>['view','create','update'],
+        'read_only'=>['view']
+    ];
+    return in_array($permission,$permissions[current_workspace_role()] ?? [],true);
 }
-
-function money(float|string $amount, string $currency = 'INR'): string {
-    $formatted = number_format((float)$amount, 2);
-    return ($currency === 'INR' ? '₹' : $currency . ' ') . $formatted;
+function require_permission(string $permission): void {
+    if (!can($permission)) { http_response_code(403); exit('You do not have permission to perform this action in the active workspace.'); }
 }
-
+function log_activity(PDO $pdo,string $action,string $entityType,?int $entityId=null,?string $description=null,array $metadata=[]): void {
+    $stmt=$pdo->prepare('INSERT INTO activity_logs (workspace_id,actor_user_id,action,entity_type,entity_id,description,metadata,ip_address) VALUES (?,?,?,?,?,?,?,?)');
+    $stmt->execute([current_workspace_id(),(int)($_SESSION['user_id'] ?? 0),$action,$entityType,$entityId,$description,$metadata ? json_encode($metadata,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES) : null,$_SERVER['REMOTE_ADDR'] ?? null]);
+}
+function flash(string $message,string $type='success'): void { $_SESSION['flash']=['message'=>$message,'type'=>$type]; }
+function get_flash(): ?array { $f=$_SESSION['flash'] ?? null; unset($_SESSION['flash']); return $f; }
+function money(float|string $amount,string $currency='INR'): string { $formatted=number_format((float)$amount,2); return ($currency==='INR' ? '₹' : $currency.' ').$formatted; }
 function valid_date_or_empty(string $value): bool {
-    if ($value === '') return true;
-    $date = DateTime::createFromFormat('!Y-m-d', $value);
-    return $date !== false && $date->format('Y-m-d') === $value;
+    if ($value==='') return true;
+    $date=DateTime::createFromFormat('!Y-m-d',$value);
+    return $date!==false && $date->format('Y-m-d')===$value;
 }
