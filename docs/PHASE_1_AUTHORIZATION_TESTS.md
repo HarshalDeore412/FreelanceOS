@@ -87,3 +87,6 @@ Never send passwords, database configuration files or real client data.
 Team administration is now available at `team.php` for Owner and Administrator roles. Follow [PHASE_1_TEAM_MANAGEMENT_TESTS.md](PHASE_1_TEAM_MANAGEMENT_TESTS.md) to test adding members, role changes, activation/deactivation and administrator boundaries.
 
 Team members are created directly; no invitation email is sent. New accounts receive a randomly generated temporary password shown once to the workspace administrator. Password change/reset and workspace switching are not implemented yet.
+
+
+The team-account security flow also requires one-time migration `002_forced_password_change.sql`. Follow the backup and migration instructions in [PHASE_1_TEAM_MANAGEMENT_TESTS.md](PHASE_1_TEAM_MANAGEMENT_TESTS.md) before testing newly created team accounts.
