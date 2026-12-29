@@ -19,6 +19,15 @@ function require_login(): void {
     $_SESSION['workspace_id']=(int)$membership['workspace_id'];
     $_SESSION['workspace_name']=$membership['workspace_name'];
     $_SESSION['workspace_role']=$membership['role'];
+
+    $passwordStmt = $pdo->prepare('SELECT must_change_password FROM users WHERE id=?');
+    $passwordStmt->execute([(int)$_SESSION['user_id']]);
+    $mustChangePassword = (int)$passwordStmt->fetchColumn() === 1;
+    $currentScript = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    if ($mustChangePassword && $currentScript !== 'change_password.php') {
+        header('Location: change_password.php');
+        exit;
+    }
 }
 function current_workspace_id(): int {
     if (empty($_SESSION['workspace_id'])) { http_response_code(403); exit('No active workspace is selected.'); }
