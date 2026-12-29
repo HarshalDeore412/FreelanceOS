@@ -43,6 +43,7 @@ EXIT;
 8. Mark a draft Sent, then Accepted. Confirm invalid transitions are not offered.
 9. Sign in as Read-only and confirm creation and status updates are denied server-side.
 10. Sign in as Member and confirm allowed create/update permissions match the current role policy.
+11. Open a quotation with View / Print. Confirm it shows the captured business/client snapshots and itemized totals. Use Print / Save PDF and inspect the A4 preview.
 11. Try invalid values (negative quantity/price/tax, discount above 100%, invalid client ID, invalid dates); server validation must reject them.
 
 ## Calculation rules in this milestone
