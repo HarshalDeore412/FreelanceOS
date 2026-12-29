@@ -3,7 +3,6 @@
 USE freelanceos;
 
 ALTER TABLE expenses
-    ADD COLUMN workspace_id INT UNSIGNED NOT NULL DEFAULT 1 AFTER id,
     ADD COLUMN vendor VARCHAR(180) DEFAULT NULL AFTER title,
     ADD COLUMN currency CHAR(3) NOT NULL DEFAULT 'INR' AFTER amount,
     ADD COLUMN tax_component ENUM('NONE','CGST_SGST','IGST','VAT','OTHER') NOT NULL DEFAULT 'NONE' AFTER category,
@@ -16,7 +15,6 @@ ALTER TABLE expenses
     ADD COLUMN updated_at TIMESTAMP NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
     ADD INDEX idx_expenses_workspace_date (workspace_id, spent_on),
     ADD INDEX idx_expenses_workspace_status (workspace_id, status),
-    ADD CONSTRAINT fk_expenses_workspace_v2 FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE RESTRICT,
     ADD CONSTRAINT fk_expenses_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
 
 -- Existing expense records were already assigned to the default workspace by migration 001.
