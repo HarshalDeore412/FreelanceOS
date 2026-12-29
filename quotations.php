@@ -96,6 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($supplyType==='domestic' && (float)$taxRaw>0) { $expected=$placeOfSupplyCode===$profile['state_code']?'CGST_SGST':'IGST'; if($component!==$expected){$error='Tax component does not match the supplier state and place-of-supply state. Use '.$expected.' for this supply.'; break;} }
                     if ($supplyType==='export' && $component==='CGST_SGST') { $error='Export supplies cannot use CGST + SGST treatment.'; break; }
                 }
+                if ($reverseCharge==='1' && $component!=='NONE') { $error='For reverse-charge documents, tax must not be added as tax collected by the supplier. Use No tax and confirm recipient liability separately.'; break; }
                 if ($supplyType==='non_gst' && $component!=='NONE') { $error='Non-GST supplies cannot have GST/VAT tax added in this document workflow.'; break; }
                 if ($profile['country_code']==='IN' && $documentType==='export_invoice' && $profile['tax_registration_type']==='regular' && !in_array($component,['IGST','NONE'],true)) { $error='Indian export invoices may use IGST or No tax treatment, not CGST + SGST/VAT/Other.'; break; }
                 if ($documentType==='bill_of_supply' && $component!=='NONE') { $error='Bill of Supply documents cannot separately charge GST.'; break; }
