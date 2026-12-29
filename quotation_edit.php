@@ -61,6 +61,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    try{$calc=billingCalculateLine(round((float)$qty,3),round((float)$price,2),round((float)$discount,4),round((float)$rate,4),(bool)$taxInclusive,$component);}
    catch(InvalidArgumentException $e){$error=$e->getMessage();break;}
    if(($quote['supply_type']??'')==='non_gst'&&$component!=='NONE'){$error='Non-GST supplies cannot have tax added in this document workflow.';break;}
+   if($profile['country_code']==='IN'&&($quote['document_type']??'')==='export_invoice'&&$profile['tax_registration_type']==='regular'&&!in_array($component,['IGST','NONE'],true)){$error='Indian export invoices may use IGST or No tax treatment, not CGST + SGST/VAT/Other.';break;}
    if(($quote['document_type']??'')==='bill_of_supply'&&$component!=='NONE'){$error='Bill of Supply documents cannot separately charge GST.';break;}
    if($profile['country_code']==='IN'&&in_array($profile['tax_registration_type'],['unregistered','composition'],true)&&$component!=='NONE'){$error='Unregistered and composition Indian businesses cannot separately charge GST. Use No tax.';break;}
    if($profile['country_code']==='IN'&&($quote['document_type']??'')==='tax_invoice'&&$profile['tax_registration_type']==='regular'){
