@@ -35,7 +35,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   elseif($profile['country_code']==='IN'&&$profile['tax_registration_type']==='regular'&&$documentType==='bill_of_supply')$error='A regular GST registrant cannot issue a composition Bill of Supply.';
   elseif($profile['country_code']==='IN'&&$profile['tax_registration_type']==='composition'&&$documentType!=='bill_of_supply')$error='A composition taxpayer must use a Bill of Supply for domestic supplies.';
   elseif($documentType==='tax_invoice'&&$profile['tax_registration_type']!=='regular')$error='A GST Tax Invoice requires regular GST registration.';
-  elseif($documentType==='bill_of_supply'&&$profile['tax_registration_type']!=='composition')$error='A Bill of Supply requires composition registration.';
+  elseif($documentType==='bill_of_supply'&&!($profile['tax_registration_type']==='composition'||($profile['tax_registration_type']==='regular'&&in_array($supplyType,['exempt','nil_rated'],true))))$error='A Bill of Supply is available for composition businesses or regular registrants issuing exempt/nil-rated supplies.';
   elseif(!valid_date_or_empty($issue)||$issue===''||!valid_date_or_empty($due)||($due!==''&&$due<$issue))$error='Check the issue and due dates.';
   elseif(!is_array($ds)||count($ds)<1||count($ds)>30)$error='Add between 1 and 30 items.';
   $items=[];
@@ -44,6 +44,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if($desc===''&&$pr===''&&$qr==='')continue;
    if($desc===''||strlen($desc)>500||strlen($hsn)>20||!is_numeric($qr)||(float)$qr<=0||(float)$qr>1000000||!is_numeric($pr)||(float)$pr<0||!is_numeric($dr)||(float)$dr<0||(float)$dr>100||!is_numeric($tr)||(float)$tr<0||(float)$tr>100||!in_array($component,['NONE','CGST_SGST','IGST','VAT','OTHER'],true)){$error='Check item descriptions, quantities, prices, discounts and tax details.';break;}
    try{$calc=billingCalculateLine(round((float)$qr,3),round((float)$pr,2),round((float)$dr,4),round((float)$tr,4),(bool)$taxInclusive,$component);}catch(InvalidArgumentException $e){$error=$e->getMessage();break;}
+   if($documentType==='bill_of_supply'&&$component!=='NONE'){$error='Bill of Supply documents cannot separately charge GST.';break;}
    if($profile['country_code']==='IN'&&in_array($profile['tax_registration_type'],['unregistered','composition'],true)&&$component!=='NONE'){$error='Unregistered and composition Indian businesses cannot separately charge GST. Use No tax for these documents.';break;}
    $items[]=array_merge($calc,['description'=>$desc,'hsn_sac'=>$hsn,'quantity'=>round((float)$qr,3),'unit'=>$unit,'unit_price'=>round((float)$pr,2),'discount_percent'=>round((float)$dr,4)]);
   }
