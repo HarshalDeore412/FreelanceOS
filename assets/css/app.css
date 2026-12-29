@@ -38,3 +38,22 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .table-input{width:130px;max-width:100%;padding:8px;border:1px solid #dce3eb;border-radius:7px;font:inherit}
 .settings-actions{display:flex;justify-content:flex-end;padding:4px 0 28px}
 .settings-section table td{vertical-align:middle}
+
+
+/* Quotation workflow */
+.quotation-modal{width:min(1120px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto}
+.quotation-items-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:22px 0 10px}
+.quotation-items-head h3{margin:0;font-size:14px}
+.quotation-items-wrap{overflow-x:auto;border:1px solid var(--border,#e5eaf0);border-radius:10px}
+.quotation-items-table{min-width:820px;width:100%;border-collapse:collapse}
+.quotation-items-table th,.quotation-items-table td{padding:8px;border-bottom:1px solid var(--border,#e5eaf0);text-align:left}
+.quotation-items-table th{font-size:10px;color:var(--muted);background:#f8fafc}
+.quotation-items-table input{width:100%;min-width:70px;padding:8px;border:1px solid #dce3eb;border-radius:7px;font:inherit;font-size:12px}
+.quotation-items-table td:first-child input{min-width:180px}
+.quotation-items-table td:last-child{width:42px}
+.quotation-extra{margin-top:14px}
+.inline-action{display:flex;align-items:center;gap:6px;min-width:150px}
+.inline-action select{max-width:110px;padding:7px;border:1px solid #dce3eb;border-radius:7px;background:#fff;font:inherit;font-size:11px}
+.btn.small{padding:7px 10px;font-size:11px}
+.icon-button:disabled{opacity:.35;cursor:not-allowed}
+@media(max-width:720px){.quotation-modal{width:calc(100vw - 16px);max-height:calc(100vh - 16px);padding:14px}.quotation-items-head{align-items:flex-start}}
