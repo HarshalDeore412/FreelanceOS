@@ -9,7 +9,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $email = trim((string)($_POST['email'] ?? ''));
     $pass = (string)($_POST['password'] ?? '');
-    $stmt = $pdo->prepare('SELECT id, name, password FROM users WHERE email = ? LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, name, password, must_change_password FROM users WHERE email = ? LIMIT 1');
     $stmt->execute([$email]);
     $user = $stmt->fetch();
 
@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['user_id'] = (int)$user['id'];
         $_SESSION['user_name'] = $user['name'];
         unset($_SESSION['csrf']);
-        header('Location: index.php');
+        header('Location: ' . ((int)$user['must_change_password'] === 1 ? 'change_password.php' : 'index.php'));
         exit;
     }
     $error = 'Email or password is incorrect.';
