@@ -88,11 +88,11 @@ $clientAddress=array_filter([($client['address']??null),($client['email']??null)
 <?php if(!empty($business['gstin'])):?><p>GSTIN: <?=qv($business['gstin'])?></p><?php endif;?>
 </div>
 <div class="quotation-meta">
-<h2>QUOTATION</h2>
+<h2><?=e(['commercial_invoice'=>'COMMERCIAL QUOTE','tax_invoice'=>'GST TAX QUOTE','bill_of_supply'=>'BILL OF SUPPLY QUOTE','export_invoice'=>'EXPORT QUOTE'][$q['document_type']??'']??'QUOTATION')?></h2>
 <p><strong><?=e($q['quotation_number'])?></strong></p>
 <p>Issue date: <?=e($q['issue_date'])?></p>
 <p>Valid until: <?=qv($q['valid_until'])?></p>
-<p>Currency: <?=e($q['currency'])?></p>
+<p>Currency: <?=e($q['currency'])?></p><?php if(!empty($q['supply_type'])):?><p>Supply: <?=e(ucwords(str_replace('_',' ',$q['supply_type'])))?></p><?php endif;?><?php if(!empty($q['place_of_supply'])):?><p>Place of supply: <?=e($q['place_of_supply'])?> <?=e($q['place_of_supply_code']??'')?></p><?php endif;?><?php if($q['reverse_charge']!==null):?><p>Reverse charge: <?=$q['reverse_charge']?'Yes':'No'?></p><?php endif;?>
 </div>
 </header>
 <section class="quotation-parties">
@@ -109,10 +109,10 @@ $clientAddress=array_filter([($client['address']??null),($client['email']??null)
 </section>
 <div class="quotation-table-wrap">
 <table class="quotation-table">
-<thead><tr><th>Description</th><th class="num">Qty</th><th>Unit</th><th class="num">Unit price</th><th class="num">Discount</th><th>Tax treatment</th><th class="num">Line total</th></tr></thead>
+<thead><tr><th>Description</th><th>HSN / SAC</th><th class="num">Qty</th><th>Unit</th><th class="num">Unit price</th><th class="num">Discount</th><th>Tax treatment</th><th class="num">Line total</th></tr></thead>
 <tbody>
 <?php foreach($items as $item):$component=$item['tax_component']??'OTHER';$taxLabel=['NONE'=>'No tax','CGST_SGST'=>'CGST + SGST','IGST'=>'IGST','VAT'=>'VAT','OTHER'=>'Other tax'][$component]??'Tax';?>
-<tr><td><?=e($item['description'])?></td><td class="num"><?=e(rtrim(rtrim(number_format((float)$item['quantity'],3,'.',''),'0'),'.'))?></td><td><?=e($item['unit'])?></td><td class="num"><?=qamount($item['unit_price'],$q['currency'])?></td><td class="num"><?=qamount($item['discount_amount'],$q['currency'])?></td><td><?=e($taxLabel)?> · <?=e(number_format((float)$item['tax_rate'],2))?>%<br><?=qamount($item['tax_amount'],$q['currency'])?></td><td class="num"><?=qamount($item['line_total'],$q['currency'])?></td></tr>
+<tr><td><?=e($item['description'])?></td><td><?=e($item['hsn_sac']??'—')?></td><td class="num"><?=e(rtrim(rtrim(number_format((float)$item['quantity'],3,'.',''),'0'),'.'))?></td><td><?=e($item['unit'])?></td><td class="num"><?=qamount($item['unit_price'],$q['currency'])?></td><td class="num"><?=qamount($item['discount_amount'],$q['currency'])?></td><td><?=e($taxLabel)?> · <?=e(number_format((float)$item['tax_rate'],2))?>%<br><?=qamount($item['tax_amount'],$q['currency'])?></td><td class="num"><?=qamount($item['line_total'],$q['currency'])?></td></tr>
 <?php endforeach;?>
 </tbody></table>
 </div>
