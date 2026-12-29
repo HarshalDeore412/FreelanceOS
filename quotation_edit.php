@@ -39,6 +39,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  if(!$clientId||!$client)$error='Choose a valid client from this workspace.';
  elseif(!in_array($currency,['INR','USD','GBP','EUR','AUD'],true))$error='Choose a supported currency.';
  elseif(!in_array($taxInclusive,['0','1'],true))$error='Choose a valid tax pricing mode.';
+ elseif(in_array($profile['tax_registration_type'],['regular','composition'],true)&&$profile['country_code']==='IN'&&(!preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/',$profile['gstin']??'')||!preg_match('/^[0-9]{2}$/',$profile['state_code']??'')||substr((string)$profile['gstin'],0,2)!==(string)$profile['state_code']))$error='Complete a format-correct GSTIN and matching two-digit supplier state code in Business Settings.';
+ elseif(($quote['document_type']??'')==='tax_invoice'&&$profile['country_code']==='IN'&&empty($quote['place_of_supply_code']))$error='This GST Tax Invoice quotation needs a place-of-supply state code before it can be edited.';
+ elseif($client['country_code']==='IN'&&!empty($client['gstin'])&&(!preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/',strtoupper((string)$client['gstin']))||(!empty($client['state_code'])&&substr(strtoupper((string)$client['gstin']),0,2)!==$client['state_code'])))$error='The recipient GSTIN must use the correct 15-character format and match the client state code.';
  elseif(!valid_date_or_empty($issueDate)||$issueDate==='')$error='Enter a valid issue date.';
  elseif($validUntil!==''&&(!valid_date_or_empty($validUntil)||$validUntil<$issueDate))$error='Validity date must be valid and on or after the issue date.';
  elseif(!is_array($descriptions)||count($descriptions)<1||count($descriptions)>30)$error='Add between 1 and 30 quotation items.';
@@ -51,6 +54,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if($description===''||strlen($description)>500||strlen($hsn)>20||!is_numeric($qty)||(float)$qty<=0||(float)$qty>1000000||!is_numeric($price)||(float)$price<0||(float)$price>999999999999||!is_numeric($discount)||(float)$discount<0||(float)$discount>100||!is_numeric($rate)||(float)$rate<0||(float)$rate>100||!in_array($component,['NONE','CGST_SGST','IGST','VAT','OTHER'],true)){$error='Check item descriptions, quantities, prices, discounts and tax details.';break;}
    try{$calc=billingCalculateLine(round((float)$qty,3),round((float)$price,2),round((float)$discount,4),round((float)$rate,4),(bool)$taxInclusive,$component);}
    catch(InvalidArgumentException $e){$error=$e->getMessage();break;}
+   if(($quote['document_type']??'')==='bill_of_supply'&&$component!=='NONE'){$error='Bill of Supply documents cannot separately charge GST.';break;}
+   if($profile['country_code']==='IN'&&in_array($profile['tax_registration_type'],['unregistered','composition'],true)&&$component!=='NONE'){$error='Unregistered and composition Indian businesses cannot separately charge GST. Use No tax.';break;}
+   if($profile['country_code']==='IN'&&($quote['document_type']??'')==='tax_invoice'&&$profile['tax_registration_type']==='regular'){
+    if(in_array($component,['VAT','OTHER'],true)){$error='Indian GST Tax Invoices must use CGST + SGST, IGST or No tax.';break;}
+    if(($quote['supply_type']??'')==='domestic'&&(float)$rate>0){$expected=$quote['place_of_supply_code']===$profile['state_code']?'CGST_SGST':'IGST';if($component!==$expected){$error='Tax component does not match the saved supplier and place-of-supply state codes. Use '.$expected.'.';break;}}
+   }
    $items[]=array_merge($calc,['description'=>$description,'hsn_sac'=>$hsn,'quantity'=>round((float)$qty,3),'unit'=>$unit,'unit_price'=>round((float)$price,2),'discount_percent'=>round((float)$discount,4)]);
   }
   if(!$items&&!$error)$error='Add at least one complete quotation item.';
