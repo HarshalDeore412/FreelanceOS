@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 ?><!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · FreelanceOS</title><link rel="stylesheet" href="assets/css/app.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · FreelanceOS</title><link rel="stylesheet" href="assets/css/app.css"><script defer src="assets/js/app.js"></script></head>
 <body class="auth-page">
 <form class="auth-card" method="post" autocomplete="on">
     <div class="brand-mark">F</div><h1>Welcome back</h1><p class="muted">Sign in to your workspace.</p>
