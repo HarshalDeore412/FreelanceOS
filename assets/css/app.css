@@ -12,3 +12,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .modal-backdrop.is-open[aria-hidden="false"]{pointer-events:auto}
 .alert[role="alert"]{border:1px solid #f2c5c5}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+/* Phase 1 team administration */
+.member-action-form{display:flex;align-items:center;gap:6px;min-width:320px}
+.member-action-form select{min-width:105px;padding:7px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font:inherit;font-size:11px}
+.member-action-form .btn{padding:8px 10px;font-size:11px}
+.role-guide{margin-top:16px}
+.role-guide h2{font-size:15px;margin:0 0 14px}
+.role-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.role-grid>div{padding:13px;border:1px solid var(--line);border-radius:9px}
+.role-grid b{font-size:12px}
+.role-grid p{font-size:11px;color:var(--muted);margin:5px 0 0}
+.credential-panel{margin-bottom:16px}
+.credential-panel h2{font-size:15px;margin:0 0 7px}
+.credential-panel code{display:inline-block;padding:5px 8px;border-radius:6px;background:#f1f4f8;overflow-wrap:anywhere}
+@media(max-width:850px){.role-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.role-grid{grid-template-columns:1fr}.member-action-form{min-width:300px}}
