@@ -117,6 +117,8 @@ function email_build_mime(string $fromName, string $fromEmail, ?string $replyTo,
     ];
     if ($replyTo) $headers[] = 'Reply-To: ' . $replyTo;
     $body = '--' . $mixedBoundary . "\r\n";
+    $body .= 'Content-Type: multipart/related; boundary="' . $relatedBoundary . '"' . "\r\n\r\n";
+    $body .= '--' . $relatedBoundary . "\r\n";
     $body .= 'Content-Type: multipart/alternative; boundary="' . $altBoundary . '"' . "\r\n\r\n";
     $body .= '--' . $altBoundary . "\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($text));
     $body .= '--' . $altBoundary . "\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html));
