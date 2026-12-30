@@ -13,11 +13,22 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    'general'=>['General — follow-up and client update','Following up — {{workspace_name}}','<p>Hello {{recipient_name}},</p><p>I’m following up on my previous email to see whether you had a chance to review it.</p><p>If you have any questions or would like to discuss the next step, feel free to reply. If the timing is not right, that is completely fine.</p><p>Regards,<br>{{workspace_name}}</p>','Hello {{recipient_name}},\n\nI’m following up on my previous email to see whether you had a chance to review it. If you have questions or would like to discuss the next step, feel free to reply. If the timing is not right, that is completely fine.\n\nRegards,\n{{workspace_name}}']
   ];
   $insert=$pdo->prepare('INSERT IGNORE INTO email_templates(workspace_id,template_key,name,subject,html_body,text_body) VALUES(?,?,?,?,?,?)');
+  $existingStmt=$pdo->prepare('SELECT id,name,subject FROM email_templates WHERE workspace_id=? AND template_key=? LIMIT 1');
+  $updateDefault=$pdo->prepare('UPDATE email_templates SET name=?,subject=?,html_body=?,text_body=?,is_active=1 WHERE id=? AND workspace_id=?');
+  $legacyDefaults=['cold_outreach'=>['Cold outreach','A quick website idea for {{business_name}}'],'quotation'=>['Quotation email','Quotation {{document_reference}} from {{workspace_name}}'],'invoice'=>['Invoice email','Invoice {{document_reference}} from {{workspace_name}}'],'general'=>['General email','Message from {{workspace_name}}']];
   $added=0;
   foreach($recommended as $key=>$item){
    $html='<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:24px auto;padding:28px;color:#172033;line-height:1.65;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px"><div style="font-size:18px;font-weight:700;margin-bottom:22px">{{workspace_name}}</div>'.$item[2].'<hr style="border:0;border-top:1px solid #e2e8f0;margin-top:26px"><p style="font-size:12px;color:#64748b">Sent using FreelanceOS</p></div>';
-   $insert->execute([$workspaceId,$key,$item[0],$item[1],$html,$item[3]]);
-   $added+=$insert->rowCount();
+   $existingStmt->execute([$workspaceId,$key]);$existing=$existingStmt->fetch();
+   if($existing){
+    if(($existing['name']??'')===$legacyDefaults[$key][0]&&($existing['subject']??'')===$legacyDefaults[$key][1]){
+     $updateDefault->execute([$item[0],$item[1],$html,$item[3],$existing['id'],$workspaceId]);
+     $added+=$updateDefault->rowCount();
+    }
+   }else{
+    $insert->execute([$workspaceId,$key,$item[0],$item[1],$html,$item[3]]);
+    $added+=$insert->rowCount();
+   }
   }
   log_activity($pdo,'create','email_template',null,'Installed missing recommended email templates',['added'=>$added]);
   flash($added.' recommended template(s) added. Existing templates were left unchanged.');
