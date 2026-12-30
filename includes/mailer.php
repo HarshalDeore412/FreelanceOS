@@ -68,7 +68,7 @@ function email_build_mime(string $fromName, string $fromEmail, ?string $replyTo,
 }
 function email_send_smtp(array $settings, string $to, string $subject, string $html, string $text): void {
     $host = trim((string)$settings['smtp_host']); $port = (int)$settings['smtp_port']; $security = (string)$settings['smtp_security'];
-    if ($host === '' || $port < 1 || $port > 65535) throw new RuntimeException('SMTP host or port is invalid.');
+    if ($host === '' || !preg_match('/^(?=.{1,190}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/', $host) || $port < 1 || $port > 65535) throw new RuntimeException('SMTP host or port is invalid.');
     $target = ($security === 'ssl' ? 'ssl://' : 'tcp://') . $host . ':' . $port;
     $context = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'allow_self_signed' => false]]);
     $socket = @stream_socket_client($target, $errno, $errstr, 20, STREAM_CLIENT_CONNECT, $context);
