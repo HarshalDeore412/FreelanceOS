@@ -33,6 +33,7 @@ function module_record_values(array $fields,array $input,int $workspaceId,PDO $p
             $value=(string)(int)$value;
         }
         if(in_array($field,['estimated_value','budget'],true) && ($value!=='' && (!is_numeric($value)||(float)$value<0))){$errors[]='Enter a valid non-negative amount.';continue;}
+        if(in_array($field,['estimated_value','budget'],true) && $value==='')$value='0';
         if(in_array($field,['next_follow_up','start_date','due_date'],true) && !valid_date_or_empty($value)){$errors[]='Enter a valid date.';continue;}
         if($meta[1]==='select' && $value==='' && in_array($field,['status'],true))$value=(string)array_key_first($meta[2]);
         if($meta[1]==='select' && $value!=='' && !array_key_exists($value,$meta[2])){$errors[]='Choose a valid '.$meta[0].'.';continue;}
