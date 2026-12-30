@@ -161,10 +161,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $lockedStmt->execute([$id,$workspaceId]);$lockedQuote=$lockedStmt->fetch();
                     if (!$lockedQuote || !in_array($newStatus,$transitions[$lockedQuote['status']] ?? [],true)) throw new RuntimeException('This quotation status has changed. Refresh and try again.');
                     if ($newStatus==='cancelled' && $lockedQuote['status']==='accepted') {
-                        $invoiceCheck=$pdo->prepare('SELECT invoice_no FROM invoices WHERE quotation_id=? AND workspace_id=? LIMIT 1');
+                        $invoiceCheck=$pdo->prepare("SELECT invoice_no,status FROM invoices WHERE quotation_id=? AND workspace_id=? AND status<>'cancelled' LIMIT 1");
                         $invoiceCheck->execute([$id,$workspaceId]);
                         $linkedInvoice=$invoiceCheck->fetchColumn();
-                        if ($linkedInvoice) throw new RuntimeException('This accepted quotation already has invoice '.$linkedInvoice.'. Cancel or resolve the invoice instead.');
+                        if ($linkedInvoice) throw new RuntimeException('This accepted quotation has active invoice '.$linkedInvoice.'. Cancel the invoice first, then cancel the quotation.');
                     }
                     $update=$pdo->prepare('UPDATE quotations SET status=? WHERE id=? AND workspace_id=?');
                     $update->execute([$newStatus,$id,$workspaceId]);
