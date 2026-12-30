@@ -8,7 +8,7 @@ $error = '';
 $stmt = $pdo->prepare('SELECT * FROM workspace_email_settings WHERE workspace_id=? LIMIT 1');
 $stmt->execute([$workspaceId]);
 $settings = $stmt->fetch() ?: [
- 'transport'=>'mail','from_name'=>(string)($_SESSION['workspace_name'] ?? 'FreelanceOS'),
+ 'transport'=>'smtp','from_name'=>(string)($_SESSION['workspace_name'] ?? 'FreelanceOS'),
  'from_email'=>'','reply_to'=>'','smtp_host'=>'','smtp_port'=>587,'smtp_security'=>'tls',
  'smtp_username'=>'','smtp_password_encrypted'=>null,'smtp_auth'=>1
 ];
