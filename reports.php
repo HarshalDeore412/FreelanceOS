@@ -118,7 +118,7 @@ $flash = get_flash();
 <aside class="sidebar">
     <a class="brand" href="index.php"><span class="brand-mark">F</span><span>FreelanceOS<small>WORKSPACE</small></span></a>
     <nav>
-        <a href="index.php">▦ <span>Overview</span></a>
+        <a href="index.php">▦ <span>Dashboard</span></a>
         <a href="manage.php?module=leads">◎ <span>Leads</span></a>
         <a href="manage.php?module=clients">♙ <span>Clients</span></a>
         <a href="manage.php?module=projects">▤ <span>Projects</span></a>
