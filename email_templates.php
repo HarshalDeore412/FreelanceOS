@@ -18,7 +18,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $legacyDefaults=['cold_outreach'=>['Cold outreach','A quick website idea for {{business_name}}'],'quotation'=>['Quotation email','Quotation {{document_reference}} from {{workspace_name}}'],'invoice'=>['Invoice email','Invoice {{document_reference}} from {{workspace_name}}'],'general'=>['General email','Message from {{workspace_name}}']];
   $added=0;
   foreach($recommended as $key=>$item){
-   $html='<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:24px auto;padding:28px;color:#172033;line-height:1.65;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px"><div style="font-size:18px;font-weight:700;margin-bottom:22px">{{workspace_name}}</div>'.$item[2].'<hr style="border:0;border-top:1px solid #e2e8f0;margin-top:26px"><p style="font-size:12px;color:#64748b">Sent using FreelanceOS</p></div>';
+   $html='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:collapse;background:#fff;border:1px solid #dce3eb;font-family:Arial,Helvetica,sans-serif;color:#172033"><tr><td style="padding:20px 24px;background:#17263f;color:#fff;font-size:18px;font-weight:bold">{{workspace_name}}</td></tr><tr><td style="padding:24px;line-height:1.65;font-size:14px">'.$item[2].'</td></tr><tr><td style="padding:14px 24px;border-top:1px solid #e2e8f0;color:#64748b;font-size:11px">Sent using FreelanceOS</td></tr></table>';
    $existingStmt->execute([$workspaceId,$key]);$existing=$existingStmt->fetch();
    if($existing){
     if(($existing['name']??'')===$legacyDefaults[$key][0]&&($existing['subject']??'')===$legacyDefaults[$key][1]){
@@ -63,7 +63,7 @@ const previewFrame=document.getElementById('template-preview-frame');
 function openTemplatePreview(html){
  const samples={'{{recipient_name}}':'Alex Morgan','{{business_name}}':'Example Business','{{workspace_name}}':'Your Workspace','{{document_reference}}':'QUO-0001','{{document_details}}':'<div style="padding:16px;background:#f1f5f9;border-radius:8px"><strong>Sample document details</strong><p>Website development · INR 25,000.00</p></div>','{{content}}':'<p>This is sample email content. Your actual message will appear here.</p>'};
  let rendered=String(html||'').replace(/{{recipient_name}}|{{business_name}}|{{workspace_name}}|{{document_reference}}|{{document_details}}|{{content}}/g,token=>samples[token]||'');
- previewFrame.srcdoc=rendered;
+ previewFrame.srcdoc='<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:24px 10px;background:#f1f4f8;font-family:Arial,Helvetica,sans-serif;color:#172033"><div style="max-width:680px;margin:0 auto">'+rendered+'</div></body></html>';
  previewModal.classList.add('is-open');previewModal.setAttribute('aria-hidden','false');document.body.classList.add('modal-open');
 }
 function closeTemplatePreview(){previewModal.classList.remove('is-open');previewModal.setAttribute('aria-hidden','true');previewFrame.srcdoc='';if(!document.querySelector('.modal-backdrop.is-open'))document.body.classList.remove('modal-open');}
