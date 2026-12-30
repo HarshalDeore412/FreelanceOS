@@ -85,3 +85,25 @@ function business_document_logo_html(string $class = 'business-document-logo'): 
     $logo = business_logo_url();
     return $logo ? '<img class="' . e($class) . '" src="' . e($logo) . '" alt="Business logo">' : '';
 }
+
+
+/** Return the current workspace logo URL, if one has been configured. */
+function business_logo_url(?int $workspaceId = null): ?string {
+    global $pdo;
+    $workspaceId = $workspaceId ?? current_workspace_id();
+    static $cache = [];
+    if (array_key_exists($workspaceId, $cache)) return $cache[$workspaceId];
+    $stmt = $pdo->prepare('SELECT logo_path FROM business_profiles WHERE workspace_id=? LIMIT 1');
+    $stmt->execute([$workspaceId]);
+    $path = $stmt->fetchColumn();
+    if (!is_string($path) || $path === '' || str_contains($path, '..') || !preg_match('#^uploads/business-logos/[a-f0-9]{32}\\.(?:png|jpe?g|webp)$#i', $path)) return $cache[$workspaceId] = null;
+    return $cache[$workspaceId] = $path;
+}
+function business_brand_mark_html(): string {
+    $logo = business_logo_url();
+    return $logo ? '<span class="brand-mark brand-mark-image"><img src="' . e($logo) . '" alt="Business logo"></span>' : '<span class="brand-mark">F</span>';
+}
+function business_document_logo_html(string $class = 'business-document-logo'): string {
+    $logo = business_logo_url();
+    return $logo ? '<img class="' . e($class) . '" src="' . e($logo) . '" alt="Business logo">' : '';
+}
