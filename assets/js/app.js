@@ -105,3 +105,59 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 });
+
+
+// Unified sidebar controls: desktop collapse and mobile slide-out navigation.
+document.addEventListener('DOMContentLoaded', () => {
+  const sidebar = document.getElementById('app-sidebar');
+  if (!sidebar) return;
+  const body = document.body;
+  const collapse = sidebar.querySelector('[data-sidebar-collapse]');
+  const topbar = document.querySelector('.topbar');
+  const mobileToggle = document.createElement('button');
+  mobileToggle.type = 'button';
+  mobileToggle.className = 'mobile-sidebar-toggle';
+  mobileToggle.setAttribute('aria-label', 'Open navigation menu');
+  mobileToggle.setAttribute('aria-controls', 'app-sidebar');
+  mobileToggle.setAttribute('aria-expanded', 'false');
+  mobileToggle.innerHTML = '<span aria-hidden="true">☰</span>';
+  if (topbar) topbar.insertBefore(mobileToggle, topbar.firstChild);
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'sidebar-backdrop';
+  backdrop.setAttribute('aria-hidden', 'true');
+  body.appendChild(backdrop);
+
+  let collapsed = false;
+  try { collapsed = localStorage.getItem('freelanceos-sidebar-collapsed') === '1'; } catch (_) {}
+  const setCollapsed = value => {
+    collapsed = value;
+    body.classList.toggle('sidebar-collapsed', collapsed);
+    if (collapse) {
+      collapse.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      collapse.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+      collapse.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    }
+    try { localStorage.setItem('freelanceos-sidebar-collapsed', collapsed ? '1' : '0'); } catch (_) {}
+  };
+  const setMobileOpen = value => {
+    sidebar.classList.toggle('is-open', value);
+    body.classList.toggle('sidebar-open', value);
+    mobileToggle.setAttribute('aria-expanded', value ? 'true' : 'false');
+    mobileToggle.setAttribute('aria-label', value ? 'Close navigation menu' : 'Open navigation menu');
+    mobileToggle.innerHTML = '<span aria-hidden="true">' + (value ? '×' : '☰') + '</span>';
+  };
+  setCollapsed(collapsed);
+  if (collapse) collapse.addEventListener('click', () => setCollapsed(!collapsed));
+  mobileToggle.addEventListener('click', () => setMobileOpen(!sidebar.classList.contains('is-open')));
+  backdrop.addEventListener('click', () => setMobileOpen(false));
+  sidebar.querySelectorAll('a[href]').forEach(link => link.addEventListener('click', () => {
+    if (window.matchMedia('(max-width: 900px)').matches) setMobileOpen(false);
+  }));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && sidebar.classList.contains('is-open')) setMobileOpen(false);
+  });
+  window.addEventListener('resize', () => {
+    if (!window.matchMedia('(max-width: 900px)').matches) setMobileOpen(false);
+  });
+});
