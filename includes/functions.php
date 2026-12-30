@@ -90,3 +90,58 @@ function business_document_logo_html(string $class = 'business-document-logo'): 
     $logo = business_logo_url();
     return $logo ? '<img class="' . e($class) . '" src="' . e($logo) . '" alt="Business logo">' : '';
 }
+
+
+function sidebar_icon(string $name): string {
+    $paths = [
+        'dashboard'=>'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+        'leads'=>'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M17 8h4m-2-2v4M17 16h4"/>',
+        'clients'=>'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 2.8-5.5 6.5-5.5s6.5 2 6.5 5.5M17 11a3 3 0 1 0 0-6M17 15c2.8.2 4.5 1.8 4.5 4"/>',
+        'projects'=>'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5m8-5v5M7 13h4m-4 3h7"/>',
+        'tasks'=>'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 9 1.5 1.5L12 8m2 1h2m-8 6 1.5 1.5L12 14m2 1h2"/>',
+        'quotations'=>'<path d="M7 3h8l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M15 3v5h5M9 13h6m-6 4h6"/>',
+        'invoices'=>'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6m-6 4h6m-6 4h3"/>',
+        'expenses'=>'<circle cx="12" cy="12" r="9"/><path d="M15 8.5c-.7-.7-1.7-1-3-1-1.6 0-2.7.8-2.7 2s1.1 1.8 2.7 2.2 2.7 1 2.7 2.2-1.1 2-2.7 2c-1.3 0-2.4-.4-3.1-1.1M12 5.5v13"/>',
+        'reports'=>'<path d="M4 20V10m5 10V4m5 16v-7m5 7V7"/>',
+        'mail'=>'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+        'team'=>'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c0-3.5 2.7-5.5 6.5-5.5s6.5 2 6.5 5.5M15 15c3.5 0 5.5 1.8 5.5 5"/>',
+        'settings'=>'<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/>',
+        'billing'=>'<path d="M4 6h16M4 12h16M4 18h10"/>'
+    ];
+    return '<svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'.($paths[$name] ?? $paths['dashboard']).'</svg>';
+}
+function render_app_sidebar(): void {
+    $script = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    $module = (string)($_GET['module'] ?? '');
+    $active = match ($script) {
+        'index.php' => 'dashboard',
+        'manage.php' => in_array($module, ['leads','clients','projects','tasks'], true) ? $module : 'dashboard',
+        'quotations.php','quotation_view.php','quotation_edit.php' => 'quotations',
+        'invoices.php','invoice_view.php' => 'invoices',
+        'expenses.php' => 'expenses',
+        'reports.php' => 'reports',
+        'email.php','email_settings.php','email_templates.php','email_suppressions.php' => 'mail',
+        'team.php' => 'team',
+        'settings.php' => 'settings',
+        default => ''
+    };
+    $link = static function(string $key,string $href,string $label) use ($active): string {
+        return '<a class="sidebar-link'.($active===$key?' active':'').'" href="'.e($href).'"'.($active===$key?' aria-current="page"':'').' title="'.e($label).'">'.sidebar_icon($key).'<span>'.e($label).'</span></a>';
+    };
+    echo '<aside class="sidebar" id="app-sidebar">';
+    echo '<div class="sidebar-brand-row"><a class="brand" href="index.php">'.business_brand_mark_html().'<span class="brand-copy">'.e((string)($_SESSION['workspace_name'] ?? 'FreelanceOS')).'<small>FREELANCEOS WORKSPACE</small></span></a><button class="sidebar-collapse" type="button" data-sidebar-collapse aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar"><span>‹</span></button></div>';
+    echo '<nav class="sidebar-nav" aria-label="Main navigation">';
+    echo '<div class="sidebar-group"><span class="sidebar-group-label">OVERVIEW</span>'.$link('dashboard','index.php','Dashboard').'</div>';
+    echo '<div class="sidebar-group"><span class="sidebar-group-label">WORKSPACE</span>'.$link('leads','manage.php?module=leads','Leads').$link('clients','manage.php?module=clients','Clients').$link('projects','manage.php?module=projects','Projects').$link('tasks','manage.php?module=tasks','Tasks').'</div>';
+    echo '<div class="sidebar-group"><span class="sidebar-group-label">FINANCE</span>'.$link('quotations','quotations.php','Quotations').$link('invoices','invoices.php','Invoices').$link('expenses','expenses.php','Expenses').$link('reports','reports.php','Reports').$link('billing','index.php#billing','Billing overview').'</div>';
+    echo '<div class="sidebar-group"><span class="sidebar-group-label">COMMUNICATIONS</span>'.$link('mail','email.php','Mail Center');
+    if (can('manage_workspace')) {
+        echo '<div class="sidebar-subnav"><a href="email_settings.php"'.($script==='email_settings.php'?' class="sub-active"':'').'>Email settings</a><a href="email_templates.php"'.($script==='email_templates.php'?' class="sub-active"':'').'>Email templates</a><a href="email_suppressions.php"'.($script==='email_suppressions.php'?' class="sub-active"':'').'>Suppressions</a></div>';
+    }
+    echo '</div><div class="sidebar-group"><span class="sidebar-group-label">ADMINISTRATION</span>';
+    if (can('manage_team')) echo $link('team','team.php','Team');
+    if (can('manage_workspace')) echo $link('settings','settings.php','Business settings');
+    echo '</div></nav>';
+    echo '<div class="sidebar-bottom"><div class="user-chip"><span class="avatar">'.e(strtoupper(substr((string)($_SESSION['user_name'] ?? 'U'),0,1))).'</span><span class="user-details">'.e((string)($_SESSION['user_name'] ?? 'User')).'<small>'.e(ucwords(str_replace('_',' ',current_workspace_role()))).'</small></span></div><form method="post" action="logout.php" class="logout-form"><input type="hidden" name="_csrf" value="'.e(csrf_token()).'"><button class="logout" type="submit">'.sidebar_icon('settings').'<span>Sign out</span><span class="logout-arrow">↗</span></button></form></div>';
+    echo '</aside>';
+}
