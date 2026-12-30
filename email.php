@@ -27,7 +27,7 @@ if($type==='lead'&&$id){
  $documentText=$docLabel.' '.$contextName."\nIssue date: ".$record['issue_date']."\n";foreach($items as $item)$documentText.=$item['description'].' | '.$item['quantity'].' | '.$record['currency'].' '.number_format((float)$item['line_total'],2)."\n";$documentText.="Total: ".$record['currency'].' '.number_format((float)$record['grand_total'],2);
 }
 $settingsStmt=$pdo->prepare('SELECT * FROM workspace_email_settings WHERE workspace_id=?');$settingsStmt->execute([$workspaceId]);$mailSettings=$settingsStmt->fetch();
-$templateStmt=$pdo->prepare('SELECT * FROM email_templates WHERE workspace_id=? AND template_key=? AND is_active=1 LIMIT 1');
+$templateStmt=$pdo->prepare('SELECT * FROM email_templates WHERE workspace_id=? AND template_key=? LIMIT 1');
 $templateStmt->execute([$workspaceId,$templateKey]);$template=$templateStmt->fetch();
 if(!$template){
  $defs=[
@@ -45,10 +45,11 @@ $defaultBody=$type==='lead'?'Hello, I’m Harshal Deore, an independent freelanc
 if($_SERVER['REQUEST_METHOD']==='POST'){
  verify_csrf();require_permission('create');
  $to=strtolower(trim((string)($_POST['recipient_email']??$recipient)));$toName=trim((string)($_POST['recipient_name']??$recipientName));
- $subject=trim((string)($_POST['subject']??''));$message=trim((string)($_POST['message']??''));$templateKey=(string)($_POST['template_key']??$templateKey);
+ $subject=trim((string)($_POST['subject']??''));$message=trim((string)($_POST['message']??''));
  if(!filter_var($to,FILTER_VALIDATE_EMAIL))$error='Enter a valid recipient email address.';
  elseif($subject===''||strlen($subject)>220)$error='Subject is required and must be 220 characters or fewer.';
  elseif($message===''&&$type!=='quotation'&&$type!=='invoice')$error='Enter an email message.';
+ elseif(!$template||(int)$template['is_active']!==1)$error='The HTML template for this email type is inactive. Activate it in Email templates first.';
  elseif(!$mailSettings)$error='Configure email delivery in Email settings before sending.';
  else{
   $sup=$pdo->prepare('SELECT id FROM email_suppressions WHERE workspace_id=? AND email=?');$sup->execute([$workspaceId,$to]);
