@@ -80,7 +80,7 @@ $clientAddress=array_filter([($client['address']??null),($client['email']??null)
 </div>
 <article class="quotation-paper">
 <header class="quotation-head">
-<div class="quotation-brand">
+<div class="quotation-brand"><?=business_document_logo_html()?>
 <h2><?=qv($business['display_name']??$business['legal_name']??'Business name')?></h2>
 <?php if(!empty($business['legal_name'])&&($business['legal_name']??'')!==($business['display_name']??'')):?><p><?=qv($business['legal_name'])?></p><?php endif;?>
 <p><?=e(implode(', ',$addressParts))?></p>
