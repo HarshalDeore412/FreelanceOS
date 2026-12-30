@@ -26,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   elseif($fromName===''||strlen($fromName)>160||!filter_var($fromEmail,FILTER_VALIDATE_EMAIL))$error='Enter a sender name and valid sender email address.';
   elseif($replyTo!==''&&!filter_var($replyTo,FILTER_VALIDATE_EMAIL))$error='Enter a valid reply-to address.';
   elseif($transport==='smtp'&&($host===''||strlen($host)>190||$port===false||$port<1||$port>65535||!in_array($security,['none','ssl','tls'],true)))$error='Enter valid SMTP host, port and encryption settings.';
+  elseif($transport==='smtp'&&$auth&&$security==='none')$error='SMTP authentication requires SSL/TLS or STARTTLS so credentials are not sent in plain text.';
   elseif($transport==='smtp'&&$auth&&$username==='')$error='Enter the SMTP username or disable authentication.';
   else {
    try {
