@@ -400,3 +400,11 @@ tbody tr:hover{background:rgba(113,145,255,.07)}
  .report-filter-form,.report-filter-form .btn,.main>.topbar .btn{display:none!important}
  .report-filter{box-shadow:none!important}
 }
+
+
+/* CRUD register row actions */
+.row-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:180px}
+.btn.small{padding:7px 10px;font-size:12px;line-height:1.2}
+.btn.danger{background:rgba(190,55,65,.10);color:#b42332;border:1px solid rgba(190,55,65,.22)}
+.btn.danger:hover{background:rgba(190,55,65,.17)}
+@media(max-width:700px){.row-actions{min-width:150px}}
