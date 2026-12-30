@@ -42,6 +42,7 @@ if(!$template){
 }
 $defaultSubject=(string)($template['subject']??'Message from FreelanceOS');
 $defaultBody=$type==='lead'?'Hello, I’m Harshal Deore, an independent freelance website developer. I came across your business and wanted to reach out. A clear, professional website can help customers understand your services and contact you. If you are considering a website, I would be happy to share a few ideas.\n\nPortfolio: https://harshaldeore412.github.io/PortFolio-website/\n\nIf you prefer not to receive further emails, reply and let me know.':($type==='quotation'?'Please review the quotation details and let me know if you have any questions.':($type==='invoice'?'Please review the invoice details. If you have already made the payment, you can disregard this reminder.':''));
+$defaultBody=str_replace('\\n', "\n", $defaultBody);
 if($_SERVER['REQUEST_METHOD']==='POST'){
  verify_csrf();require_permission('create');
  $to=strtolower(trim((string)($_POST['recipient_email']??$recipient)));$toName=trim((string)($_POST['recipient_name']??$recipientName));
