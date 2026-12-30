@@ -67,9 +67,14 @@ function business_logo_url(?int $workspaceId = null): ?string {
     $workspaceId = $workspaceId ?? current_workspace_id();
     static $cache = [];
     if (array_key_exists($workspaceId, $cache)) return $cache[$workspaceId];
-    $stmt = $pdo->prepare('SELECT logo_path FROM business_profiles WHERE workspace_id=? LIMIT 1');
-    $stmt->execute([$workspaceId]);
-    $path = $stmt->fetchColumn();
+    try {
+        $stmt = $pdo->prepare('SELECT logo_path FROM business_profiles WHERE workspace_id=? LIMIT 1');
+        $stmt->execute([$workspaceId]);
+        $path = $stmt->fetchColumn();
+    } catch (Throwable $e) {
+        error_log('[FreelanceOS] Business logo lookup failed: ' . $e->getMessage());
+        return $cache[$workspaceId] = null;
+    }
     if (!is_string($path) || $path === '' || str_contains($path, '..') || !preg_match('#^uploads/business-logos/[a-f0-9]{32}\\.(?:png|jpe?g|webp)$#i', $path)) {
         return $cache[$workspaceId] = null;
     }
