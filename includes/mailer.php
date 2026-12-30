@@ -61,93 +61,33 @@ function email_pdf_ascii(string $value): string {
     return trim($value);
 }
 function email_generate_document_pdf(array $document): string {
-    $lines = [];
-    $add = static function (string $line = '') use (&$lines): void {
-        $line = email_pdf_ascii($line);
-        if ($line === '') { $lines[] = ''; return; }
-        foreach (explode("\n", wordwrap($line, 88, "\n", true)) as $part) $lines[] = $part;
+    $pages=[]; $ops=[]; $y=0;
+    $esc=static fn(string $v):string=>str_replace(['\\','(',')'],['\\\\','\\(','\\)'],email_pdf_ascii($v));
+    $txt=static function(float $x,float $y,string $v,int $size=9,bool $bold=false,array $c=[.12,.16,.22])use(&$ops,$esc):void{$ops[]=sprintf("q %.3f %.3f %.3f rg BT /%s %d Tf 1 0 0 1 %.2f %.2f Tm (%s) Tj ET Q\n",$c[0],$c[1],$c[2],$bold?'F2':'F1',$size,$x,$y,$esc($v));};
+    $rect=static function(float $x,float $y,float $w,float $h,array $c)use(&$ops):void{$ops[]=sprintf("q %.3f %.3f %.3f rg %.2f %.2f %.2f %.2f re f Q\n",$c[0],$c[1],$c[2],$x,$y,$w,$h);};
+    $rule=static function(float $y)use(&$ops):void{$ops[]=sprintf("q .87 .89 .92 RG .6 w 42 %.2f m 553 %.2f l S Q\n",$y,$y);};
+    $new=static function(bool $first=false)use(&$pages,&$ops,&$y,$document,$txt,$rect,$rule):void{
+        if($ops)$pages[]=implode('',$ops);$ops=[];$y=790;
+        if($first){$rect(0,680,595,162,[.09,.15,.25]);$txt(42,790,strtoupper((string)($document['title']??'DOCUMENT')),23,true,[1,1,1]);$txt(42,765,(string)($document['reference']??''),11,true,[.83,.88,.95]);$txt(42,740,'Prepared by '.(string)($document['business']['display_name']??$document['business']['legal_name']??'FreelanceOS'),9,false,[1,1,1]);$txt(420,790,'ISSUE DATE',7,true,[.75,.81,.89]);$txt(420,773,(string)($document['issue_date']??'—'),10,true,[1,1,1]);$txt(420,746,'CURRENCY',7,true,[.75,.81,.89]);$txt(420,729,(string)($document['currency']??'INR'),10,true,[1,1,1]);if(!empty($document['secondary_date_label']))$txt(420,706,(string)$document['secondary_date_label'].': '.(string)($document['secondary_date']??'—'),8,false,[1,1,1]);$y=655;}
+        else{$txt(42,805,(string)($document['title']??'DOCUMENT').' · '.(string)($document['reference']??''),10,true,[.09,.15,.25]);$rule(792);$y=770;}
     };
-    $add(strtoupper((string)($document['title'] ?? 'DOCUMENT')));
-    $add((string)($document['reference'] ?? ''));
-    $add('Issue date: '.(string)($document['issue_date'] ?? '—'));
-    if (!empty($document['secondary_date_label']) && !empty($document['secondary_date'])) $add((string)$document['secondary_date_label'].': '.(string)$document['secondary_date']);
-    $add('Currency: '.(string)($document['currency'] ?? 'INR'));
-    $add();
-    $business = (array)($document['business'] ?? []);
-    $add('FROM');
-    $add((string)($business['display_name'] ?? $business['legal_name'] ?? ''));
-    if (!empty($business['legal_name']) && ($business['legal_name'] ?? '') !== ($business['display_name'] ?? '')) $add((string)$business['legal_name']);
-    foreach (['address_line1','address_line2','city','state_region','postal_code','country_code'] as $key) if (!empty($business[$key])) $add((string)$business[$key]);
-    foreach (['email'=>'Email','phone'=>'Phone','website'=>'Website'] as $key=>$label) if (!empty($business[$key])) $add($label.': '.(string)$business[$key]);
-    if (!empty($business['gstin']) && in_array(($business['tax_registration_type'] ?? ''), ['regular','composition'], true)) $add('GSTIN: '.(string)$business['gstin']);
-    $add();
-    $client = (array)($document['client'] ?? []);
-    $add('BILL TO');
-    $add((string)($client['company'] ?? $client['name'] ?? ''));
-    if (!empty($client['name']) && !empty($client['company'])) $add((string)$client['name']);
-    foreach (preg_split('/\r\n|\r|\n/', (string)($client['address'] ?? '')) ?: [] as $addressLine) if (trim($addressLine) !== '') $add($addressLine);
-    foreach (['email'=>'Email','phone'=>'Phone'] as $key=>$label) if (!empty($client[$key])) $add($label.': '.(string)$client[$key]);
-    if (!empty($client['gstin'])) $add('Recipient GSTIN / Tax ID: '.(string)$client['gstin']);
-    $add();
-    foreach ((array)($document['meta'] ?? []) as $meta) $add((string)$meta);
-    $add();
-    $add('ITEM DETAILS');
-    $add(str_pad('Description', 35).str_pad('Qty', 9).str_pad('Unit price', 15).'Line total');
-    $add(str_repeat('-', 84));
-    foreach ((array)($document['items'] ?? []) as $item) {
-        $desc = (string)($item['description'] ?? '');
-        if (!empty($item['hsn_sac'])) $desc .= ' [HSN/SAC '.(string)$item['hsn_sac'].']';
-        $qty = (string)($item['quantity'] ?? '1').' '.(string)($item['unit'] ?? '');
-        $price = (string)($item['unit_price'] ?? '0');
-        $total = (string)($item['line_total'] ?? '0');
-        $add($desc);
-        $add('  Qty: '.$qty.' | Unit price: '.$price.' | Discount: '.(string)($item['discount_amount'] ?? '0').' | '.$total);
-        $add('  Tax: '.(string)($item['tax_label'] ?? 'No tax').' '.(string)($item['tax_rate'] ?? '0').'% | Tax amount: '.(string)($item['tax_amount'] ?? '0'));
-    }
-    $add();
-    $add('TOTALS');
-    foreach ((array)($document['totals'] ?? []) as $label=>$value) $add((string)$label.': '.(string)$value);
-    foreach ((array)($document['payment_summary'] ?? []) as $label=>$value) $add((string)$label.': '.(string)$value);
-    if (!empty($document['terms'])) { $add(); $add('TERMS AND CONDITIONS'); foreach (preg_split('/\r\n|\r|\n/', (string)$document['terms']) ?: [] as $line) $add($line); }
-    if (!empty($document['notes'])) { $add(); $add('NOTES'); foreach (preg_split('/\r\n|\r|\n/', (string)$document['notes']) ?: [] as $line) $add($line); }
-    $add(); $add('Generated by FreelanceOS. Please contact the sender if you have questions.');
-    $pages = array_chunk($lines, 51);
-    if (!$pages) $pages = [['DOCUMENT']];
-    $objects = [];
-    $objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
-    $objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
-    $kids = [];
-    $next = 4;
-    foreach ($pages as $pageLines) {
-        $contentId = $next++;
-        $pageId = $next++;
-        $kids[] = $pageId.' 0 R';
-        $stream = '';
-        $y = 790;
-        foreach ($pageLines as $index=>$line) {
-            $fontSize = ($index === 0 && count($pages) === 1) ? 15 : 9;
-            $stream .= "BT /F1 ".$fontSize." Tf 50 ".$y." Td (".str_replace(['\\','(',')'],['\\\\','\\(','\\)'],email_pdf_ascii($line)).") Tj ET\n";
-            $y -= 14;
-        }
-        $objects[$contentId] = '<< /Length '.strlen($stream)." >>\nstream\n".$stream."endstream";
-        $objects[$pageId] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents '.$contentId.' 0 R >>';
-    }
-    $objects[2] = '<< /Type /Pages /Kids ['.implode(' ', $kids).'] /Count '.count($kids).' >>';
-    ksort($objects);
-    $pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
-    $offsets = [0];
-    $max = max(array_keys($objects));
-    for ($i=1; $i<=$max; $i++) {
-        $offsets[$i] = strlen($pdf);
-        $pdf .= $i." 0 obj\n".$objects[$i]."\nendobj\n";
-    }
-    $xref = strlen($pdf);
-    $pdf .= "xref\n0 ".($max+1)."\n0000000000 65535 f \n";
-    for ($i=1; $i<=$max; $i++) $pdf .= sprintf("%010d 00000 n \n", $offsets[$i]);
-    $pdf .= "trailer\n<< /Size ".($max+1)." /Root 1 0 R >>\nstartxref\n".$xref."\n%%EOF";
-    return $pdf;
+    $new(true);$business=(array)($document['business']??[]);$client=(array)($document['client']??[]);
+    $txt(42,$y,'FROM',7,true,[.38,.43,.51]);$txt(315,$y,'BILL TO',7,true,[.38,.43,.51]);$y-=18;
+    $txt(42,$y,(string)($business['display_name']??$business['legal_name']??''),10,true);$txt(315,$y,(string)($client['company']??$client['name']??''),10,true);$y-=16;
+    $left=[];foreach(['legal_name','address_line1','address_line2','city','state_region','postal_code','country_code'] as $k)if(!empty($business[$k])&&$business[$k]!==($business['display_name']??''))$left[]=(string)$business[$k];foreach(['email'=>'Email','phone'=>'Phone','website'=>'Website'] as $k=>$v)if(!empty($business[$k]))$left[]=$v.': '.$business[$k];if(!empty($business['gstin'])&&in_array(($business['tax_registration_type']??''),['regular','composition'],true))$left[]='GSTIN: '.$business['gstin'];
+    $right=[];foreach(preg_split('/\r\n|\r|\n/',(string)($client['address']??''))?:[] as $v)if(trim($v)!=='')$right[]=trim($v);foreach(['email'=>'Email','phone'=>'Phone'] as $k=>$v)if(!empty($client[$k]))$right[]=$v.': '.$client[$k];if(!empty($client['gstin']))$right[]='GSTIN / Tax ID: '.$client['gstin'];
+    for($i=0;$i<max(count($left),count($right));$i++){$i<count($left)&&$txt(42,$y,$left[$i],8,false,[.38,.43,.51]);$i<count($right)&&$txt(315,$y,$right[$i],8,false,[.38,.43,.51]);$y-=12;}
+    $y-=8;foreach((array)($document['meta']??[]) as $m){$txt(42,$y,(string)$m,8,false,[.38,.43,.51]);$y-=12;}
+    $y-=8;$rect(42,$y-8,511,24,[.94,.96,.98]);$txt(50,$y,'DESCRIPTION',7,true,[.38,.43,.51]);$txt(365,$y,'QTY',7,true,[.38,.43,.51]);$txt(415,$y,'UNIT PRICE',7,true,[.38,.43,.51]);$txt(500,$y,'AMOUNT',7,true,[.38,.43,.51]);$y-=28;
+    foreach((array)($document['items']??[]) as $it){$desc=(string)($it['description']??'');if(!empty($it['hsn_sac']))$desc.=' | HSN/SAC '.$it['hsn_sac'];$parts=explode("\n",wordwrap(email_pdf_ascii($desc),48,"\n",true));$need=count($parts)*12+30;if($y-$need<100){$new();$rect(42,$y-8,511,24,[.94,.96,.98]);$txt(50,$y,'DESCRIPTION',7,true,[.38,.43,.51]);$txt(365,$y,'QTY',7,true,[.38,.43,.51]);$txt(415,$y,'UNIT PRICE',7,true,[.38,.43,.51]);$txt(500,$y,'AMOUNT',7,true,[.38,.43,.51]);$y-=28;}foreach($parts as $i=>$p)$txt(50,$y-($i*12),$p,8,$i===0);$txt(365,$y,(string)($it['quantity']??''),8);$txt(415,$y,(string)($it['unit_price']??''),8);$txt(500,$y,(string)($it['line_total']??''),8,true);$dy=$y-count($parts)*12-2;$txt(50,$dy,'Discount: '.(string)($it['discount_amount']??'0').' | '.(string)($it['tax_label']??'No tax').' '.(string)($it['tax_rate']??'0').'% | Tax: '.(string)($it['tax_amount']??'0'),7,false,[.38,.43,.51]);$y=$dy-15;$rule($y+6);$y-=5;}
+    if($y<180)$new();$y-=8;$txt(42,$y,'TOTAL SUMMARY',8,true,[.38,.43,.51]);$y-=18;
+    foreach((array)($document['totals']??[]) as $label=>$value){if(strtolower((string)$label)==='grand total'){$rect(320,$y-7,233,24,[.09,.15,.25]);$txt(330,$y,(string)$label,9,true,[1,1,1]);$txt(455,$y,(string)$value,9,true,[1,1,1]);}else{$txt(330,$y,(string)$label,8,false,[.38,.43,.51]);$txt(455,$y,(string)$value,8,true);}$y-=19;}
+    foreach((array)($document['payment_summary']??[]) as $k=>$v){$txt(330,$y,(string)$k,8,true,[.38,.43,.51]);$txt(455,$y,(string)$v,8,true);$y-=18;}
+    foreach(['terms'=>'TERMS & CONDITIONS','notes'=>'NOTES'] as $k=>$label){$content=trim((string)($document[$k]??''));if($content==='')continue;$wrapped=[];foreach(preg_split('/\r\n|\r|\n/',$content)?:[] as $p)foreach(explode("\n",wordwrap(email_pdf_ascii($p),90,"\n",true)) as $line)$wrapped[]=$line;if($y-count($wrapped)*12-25<55)$new();$y-=8;$txt(42,$y,$label,7,true,[.38,.43,.51]);$y-=15;foreach($wrapped as $line){if($y<55)$new();$txt(42,$y,$line,8);$y-=12;}}
+    if($ops)$pages[]=implode('',$ops);$objects=[1=>'<< /Type /Catalog /Pages 2 0 R >>',3=>'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',4=>'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>'];$kids=[];$next=5;$count=count($pages);
+    foreach($pages as $i=>$stream){$cid=$next++;$pid=$next++;$kids[]=$pid.' 0 R';$stream.="q .87 .89 .92 RG .6 w 42 38 m 553 38 l S Q\n";$stream.="q .38 .43 .51 rg BT /F1 7 Tf 1 0 0 1 42 24 Tm (Generated by FreelanceOS) Tj ET Q\n";$stream.="q .38 .43 .51 rg BT /F1 7 Tf 1 0 0 1 500 24 Tm (Page ".($i+1)." of ".$count.") Tj ET Q\n";$objects[$cid]='<< /Length '.strlen($stream)." >>\nstream\n".$stream."endstream";$objects[$pid]='<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '.$cid.' 0 R >>";}
+    $objects[2]='<< /Type /Pages /Kids ['.implode(' ',$kids).'] /Count '.$count.' >>';ksort($objects);$pdf="%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";$offsets=[0];$max=max(array_keys($objects));for($i=1;$i<=$max;$i++){$offsets[$i]=strlen($pdf);$pdf.=$i." 0 obj\n".$objects[$i]."\nendobj\n";}$xref=strlen($pdf);$pdf.="xref\n0 ".($max+1)."\n0000000000 65535 f \n";for($i=1;$i<=$max;$i++)$pdf.=sprintf("%010d 00000 n \n",$offsets[$i]);$pdf.="trailer\n<< /Size ".($max+1)." /Root 1 0 R >>\nstartxref\n".$xref."\n%%EOF";return $pdf;
 }
-
 function email_build_mime(string $fromName, string $fromEmail, ?string $replyTo, string $toEmail, string $subject, string $html, string $text, array $attachments = []): array {
     $mixedBoundary = '=_FreelanceOS_Mixed_' . bin2hex(random_bytes(18));
     $altBoundary = '=_FreelanceOS_Alt_' . bin2hex(random_bytes(18));
