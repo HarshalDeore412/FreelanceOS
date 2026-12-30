@@ -38,7 +38,7 @@ if(!$template){
  'general'=>['General email','Message from {{workspace_name}}','<p>Hello {{recipient_name}},</p><p>{{content}}</p><p>Regards,<br>{{workspace_name}}</p>']
  ];
  $def=$defs[$templateKey];$insert=$pdo->prepare('INSERT IGNORE INTO email_templates(workspace_id,template_key,name,subject,html_body,text_body) VALUES(?,?,?,?,?,?)');
- $insert->execute([$workspaceId,$templateKey,$def[0],$def[1],'<div style="font-family:Arial,sans-serif;max-width:640px;margin:24px auto;padding:28px;color:#172033;line-height:1.65;background:#fff;border:1px solid #e2e8f0;border-radius:14px"><div style="font-weight:700;font-size:18px;margin-bottom:22px">{{workspace_name}}</div>'.$def[2].'<hr style="border:0;border-top:1px solid #e2e8f0;margin-top:26px"><small style="color:#64748b">Sent using FreelanceOS</small></div>',$def[1]);
+ $insert->execute([$workspaceId,$templateKey,$def[0],$def[1],'<div style="font-family:Arial,sans-serif;max-width:640px;margin:24px auto;padding:28px;color:#172033;line-height:1.65;background:#fff;border:1px solid #e2e8f0;border-radius:14px"><div style="font-weight:700;font-size:18px;margin-bottom:22px">{{workspace_name}}</div>'.$def[2].'<hr style="border:0;border-top:1px solid #e2e8f0;margin-top:26px"><small style="color:#64748b">Sent using FreelanceOS</small></div>',$def[1]]);
  $templateStmt->execute([$workspaceId,$templateKey]);$template=$templateStmt->fetch();
 }
 $defaultSubject=(string)($template['subject']??'Message from FreelanceOS');
