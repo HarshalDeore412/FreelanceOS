@@ -79,7 +79,7 @@ $flash = get_flash();
 <body>
 <div class="layout">
 <aside class="sidebar">
-    <a class="brand" href="index.php"><span class="brand-mark">F</span><span>FreelanceOS<small>WORKSPACE</small></span></a>
+    <a class="brand" href="index.php"><?=business_brand_mark_html()?><span>FreelanceOS<small>WORKSPACE</small></span></a>
     <nav>
         <a class="active" href="index.php">▦ <span>Dashboard</span></a>
         <a href="manage.php?module=leads">◎ <span>Leads</span></a>
