@@ -3,3 +3,8 @@
 /vendor/
 /.DS_Store
 *.log
+
+# Uploaded workspace logos are private application data; never commit them.
+/uploads/business-logos/*
+!/uploads/business-logos/.htaccess
+!/uploads/business-logos/index.html
