@@ -78,6 +78,7 @@ function business_logo_url(?int $workspaceId = null): ?string {
     if (!is_string($path) || $path === '' || str_contains($path, '..') || !preg_match('#^uploads/business-logos/[a-f0-9]{32}\\.(?:png|jpe?g|webp)$#i', $path)) {
         return $cache[$workspaceId] = null;
     }
+    if (!is_file(dirname(__DIR__) . '/' . $path)) return $cache[$workspaceId] = null;
     return $cache[$workspaceId] = $path;
 }
 function business_brand_mark_html(): string {
