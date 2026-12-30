@@ -9,7 +9,7 @@ $id=filter_var($_GET['id']??$_POST['related_id']??0,FILTER_VALIDATE_INT)?:0;
 if(!in_array($type,['lead','quotation','invoice','general'],true))$type='general';
 if(in_array($type,['lead','quotation','invoice'],true)&&!$id){http_response_code(400);exit('Choose a valid lead, quotation or invoice before composing this email.');}
 $error='';$contextName='';$recipient='';$recipientName='';$subject='';$templateKey=$type==='lead'?'cold_outreach':($type==='quotation'?'quotation':($type==='invoice'?'invoice':'general'));
-$documentHtml='';$documentText='';
+$documentHtml='';$documentText='';$documentPdf=null;$attachmentName='';
 if($type==='lead'&&$id){
  $s=$pdo->prepare('SELECT id,name,business,email,status FROM leads WHERE id=? AND workspace_id=?');$s->execute([$id,$workspaceId]);$record=$s->fetch();
  if(!$record){http_response_code(404);exit('Lead not found in this workspace.');}
@@ -21,11 +21,23 @@ if($type==='lead'&&$id){
  if(($type==='invoice'&&$record['status']==='cancelled')||($type==='quotation'&&in_array($record['status'],['cancelled','rejected'],true))){http_response_code(409);exit('Cancelled or rejected documents cannot be emailed.');}
  $recipient=(string)($record['client_email']??'');$recipientName=(string)$record['client_name'];$contextName=(string)$record[$number];
  $itemTable=$type==='quotation'?'quotation_items':'invoice_items';$foreign=$type.'_id';
- $s=$pdo->prepare("SELECT description,quantity,unit,unit_price,discount_amount,tax_amount,line_total FROM {$itemTable} WHERE {$foreign}=? ORDER BY sort_order,id");$s->execute([$id]);$items=$s->fetchAll();
+ $s=$pdo->prepare("SELECT * FROM {$itemTable} WHERE {$foreign}=? ORDER BY sort_order,id");$s->execute([$id]);$items=$s->fetchAll();
  $rows='';foreach($items as $item){$desc=e($item['description']);$qty=number_format((float)$item['quantity'],2);$total=e($record['currency']).' '.number_format((float)$item['line_total'],2);$rows.='<tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">'.$desc.'</td><td style="padding:9px;text-align:right;border-bottom:1px solid #e5e7eb">'.$qty.'</td><td style="padding:9px;text-align:right;border-bottom:1px solid #e5e7eb">'.$total.'</td></tr>';}
  $docLabel=$type==='quotation'?'Quotation':'Invoice';
  $documentHtml='<div style="margin:22px 0;padding:18px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px"><h2 style="margin:0 0 12px;font-size:18px">'.e($docLabel).' '.e($contextName).'</h2><p style="margin:4px 0;color:#475569">Issue date: '.e($record['issue_date']).' · Currency: '.e($record['currency']).'</p><table role="presentation" style="width:100%;border-collapse:collapse;margin-top:14px"><thead><tr><th style="text-align:left;padding:9px;border-bottom:1px solid #cbd5e1">Description</th><th style="text-align:right;padding:9px;border-bottom:1px solid #cbd5e1">Qty</th><th style="text-align:right;padding:9px;border-bottom:1px solid #cbd5e1">Total</th></tr></thead><tbody>'.$rows.'</tbody></table><p style="text-align:right;font-size:18px;font-weight:bold;margin:16px 0 0">Total: '.e($record['currency']).' '.number_format((float)$record['grand_total'],2).'</p></div>';
  $documentText=$docLabel.' '.$contextName."\nIssue date: ".$record['issue_date']."\n";foreach($items as $item)$documentText.=$item['description'].' | '.$item['quantity'].' | '.$record['currency'].' '.number_format((float)$item['line_total'],2)."\n";$documentText.="Total: ".$record['currency'].' '.number_format((float)$record['grand_total'],2);
+ $businessSnapshot=json_decode((string)($record['business_snapshot']??''),true)?:[];$clientSnapshot=json_decode((string)($record['client_snapshot']??''),true)?:[];
+ $taxLabels=['NONE'=>'No tax','CGST_SGST'=>'CGST + SGST','IGST'=>'IGST','VAT'=>'VAT','OTHER'=>'Other tax'];$pdfItems=[];
+ foreach($items as $item){$label=$taxLabels[$item['tax_component']??'NONE']??'Tax';$qty=(string)$item['quantity'].' '.(string)$item['unit'];$pdfItems[]=['description'=>$item['description'],'hsn_sac'=>$item['hsn_sac']??'','quantity'=>$qty,'unit_price'=>number_format((float)$item['unit_price'],2),'discount_amount'=>number_format((float)$item['discount_amount'],2),'tax_label'=>$label,'tax_rate'=>number_format((float)$item['tax_rate'],2),'tax_amount'=>number_format((float)$item['tax_amount'],2),'line_total'=>number_format((float)$item['line_total'],2)];}
+ $dateLabel=$type==='quotation'?'Valid until':'Due date';$secondaryDate=$type==='quotation'?($record['valid_until']??''):($record['due_date']??'');
+ $taxValue=(float)($record[$type==='quotation'?'tax_total':'tax']??0);$summary=['Gross amount'=>$record['currency'].' '.number_format((float)$record['subtotal'],2),'Discount'=>$record['currency'].' '.number_format((float)$record['discount_total'],2),'Taxable value'=>$record['currency'].' '.number_format(max(0,(float)$record['grand_total']-$taxValue),2),'Tax total'=>$record['currency'].' '.number_format($taxValue,2),'Grand total'=>$record['currency'].' '.number_format((float)$record['grand_total'],2)];
+ $paymentSummary=[];if($type==='invoice'){$paidStmt=$pdo->prepare('SELECT COALESCE(SUM(amount),0) FROM payments WHERE invoice_id=? AND workspace_id=?');$paidStmt->execute([$id,$workspaceId]);$paid=(float)$paidStmt->fetchColumn();$paymentSummary=['Paid'=>$record['currency'].' '.number_format($paid,2),'Balance due'=>$record['currency'].' '.number_format(max(0,(float)$record['grand_total']-$paid),2)];}
+ $documentPdf=email_generate_document_pdf(['title'=>$docLabel,'reference'=>$contextName,'issue_date'=>$record['issue_date'],'secondary_date_label'=>$dateLabel,'secondary_date'=>$secondaryDate,'currency'=>$record['currency'],'business'=>$businessSnapshot,'client'=>$clientSnapshot,'meta'=>['Document type: '.ucwords(str_replace('_',' ',$record['document_type']??'commercial_invoice')),'Supply type: '.ucwords(str_replace('_',' ',$record['supply_type']??'domestic')),'Place of supply: '.($record['place_of_supply']??'Not specified')],'items'=>$pdfItems,'totals'=>$summary,'payment_summary'=>$paymentSummary,'terms'=>$record['terms']??'','notes'=>$record['notes']??'']);
+ $attachmentName=(preg_replace('/[^A-Za-z0-9_-]/','-',(string)$contextName)?:'document').'.pdf';
+ $detailRows='';foreach($items as $item){$label=$taxLabels[$item['tax_component']??'NONE']??'Tax';$detailRows.='<tr><td style="padding:7px;border-bottom:1px solid #e5e7eb">'.e($item['description']).(!empty($item['hsn_sac'])?'<br><small>HSN/SAC '.e($item['hsn_sac']).'</small>':'').'</td><td style="padding:7px;text-align:right;border-bottom:1px solid #e5e7eb">'.e($item['quantity'].' '.$item['unit']).'</td><td style="padding:7px;text-align:right;border-bottom:1px solid #e5e7eb">'.e($record['currency']).' '.number_format((float)$item['unit_price'],2).'</td><td style="padding:7px;text-align:right;border-bottom:1px solid #e5e7eb">'.e($record['currency']).' '.number_format((float)$item['discount_amount'],2).'</td><td style="padding:7px;text-align:right;border-bottom:1px solid #e5e7eb">'.e($label).' '.number_format((float)$item['tax_rate'],2).'% / '.e($record['currency']).' '.number_format((float)$item['tax_amount'],2).'</td><td style="padding:7px;text-align:right;border-bottom:1px solid #e5e7eb">'.e($record['currency']).' '.number_format((float)$item['line_total'],2).'</td></tr>';}
+ $documentHtml.='<h3>Complete line-item breakdown</h3><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Discount</th><th>Tax</th><th>Line total</th></tr></thead><tbody>'.$detailRows.'</tbody></table><p>Valid until / due date: '.e($secondaryDate?:'Not specified').'</p><p>Taxable value: '.e($record['currency']).' '.number_format(max(0,(float)$record['grand_total']-$taxValue),2).' · Tax: '.e($record['currency']).' '.number_format($taxValue,2).'</p>';
+ if(!empty($record['terms']))$documentHtml.='<h3>Terms and conditions</h3><p>'.nl2br(e($record['terms'])).'</p>';if(!empty($record['notes']))$documentHtml.='<h3>Notes</h3><p>'.nl2br(e($record['notes'])).'</p>';
+
 }
 $settingsStmt=$pdo->prepare('SELECT * FROM workspace_email_settings WHERE workspace_id=?');$settingsStmt->execute([$workspaceId]);$mailSettings=$settingsStmt->fetch();
 $templateStmt=$pdo->prepare('SELECT * FROM email_templates WHERE workspace_id=? AND template_key=? LIMIT 1');
@@ -67,11 +79,15 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if(!$error){
     try{
      $bodyHtml=nl2br(e($message));
+     $bodyHtml=nl2br(e($message));
      $replacements=['{{recipient_name}}'=>e($toName?:'there'),'{{business_name}}'=>e($contextName?:$toName),'{{workspace_name}}'=>e((string)($_SESSION['workspace_name']??'FreelanceOS')),'{{document_reference}}'=>e($contextName),'{{document_details}}'=>$documentHtml,'{{content}}'=>$bodyHtml];
-     $html=strtr((string)$template['html_body'],$replacements);
-     $text="Hello ".($toName?:'there').",\n\n".$message."\n\n".(string)($_SESSION['workspace_name']??'FreelanceOS')."\n\n".$documentText;
-     $transport=email_send_message($mailSettings,$to,$subject,$html,$text);
-     email_log($pdo,$workspaceId,$to,$toName?:null,$subject,$templateKey,$type,$id?:null,$transport,'accepted');
+     $templateHtml=(string)$template['html_body'];$html=strtr($templateHtml,$replacements);if($documentHtml!==''&&!str_contains($templateHtml,'{{document_details}}'))$html.=$documentHtml;
+     $textTemplate=(string)($template['text_body']??'');$text=strtr($textTemplate,['{{recipient_name}}'=>$toName?:'there','{{business_name}}'=>$contextName?:$toName,'{{workspace_name}}'=>(string)($_SESSION['workspace_name']??'FreelanceOS'),'{{document_reference}}'=>$contextName,'{{document_details}}'=>$documentText,'{{content}}'=>$message]);
+     if($text==='')$text="Hello ".($toName?:'there').",\n\n".$message;if($documentText!==''&&!str_contains($textTemplate,'{{document_details}}'))$text.="\n\n".$documentText;
+     $text.="\n\nA PDF copy of ".$contextName." is attached.";
+     $attachments=[['filename'=>$attachmentName,'content_type'=>'application/pdf','content'=>$documentPdf]];
+     $transport=email_send_message($mailSettings,$to,$subject,$html,$text,$attachments);
+          email_log($pdo,$workspaceId,$to,$toName?:null,$subject,$templateKey,$type,$id?:null,$transport,'accepted');
      if($type==='quotation'&&$record['status']==='draft'){$up=$pdo->prepare("UPDATE quotations SET status='sent' WHERE id=? AND workspace_id=? AND status='draft'");$up->execute([$id,$workspaceId]);}
      if($type==='invoice'&&$record['status']==='draft'){$up=$pdo->prepare("UPDATE invoices SET status='sent' WHERE id=? AND workspace_id=? AND status='draft'");$up->execute([$id,$workspaceId]);}
      log_activity($pdo,'email_sent',$type,$id?:null,'Sent email to '.$to,['subject'=>$subject,'transport'=>$transport]);
