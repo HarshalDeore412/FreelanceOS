@@ -8,7 +8,7 @@ $currencies = ['INR','USD','GBP','EUR','AUD'];
 $countries = ['IN'=>'India','US'=>'United States','GB'=>'United Kingdom','AU'=>'Australia','CA'=>'Canada','AE'=>'United Arab Emirates','SG'=>'Singapore','ZZ'=>'Other'];
 $taxTypes = ['unregistered'=>'Not registered','regular'=>'Regular GST','composition'=>'Composition GST','other'=>'Other / foreign tax registration'];
 $timezones = DateTimeZone::listIdentifiers();
-$error = '';
+$error = '';\n$newLogoAbsolute = null;\n$oldLogoPath = (string)($profile['logo_path'] ?? '');
 
 $profileStmt = $pdo->prepare('SELECT * FROM business_profiles WHERE workspace_id=? LIMIT 1');
 $profileStmt->execute([$workspaceId]);
@@ -92,7 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($error === '') {
         try {
             $pdo->beginTransaction();
-            $sql = 'UPDATE business_profiles SET legal_name=?,display_name=?,email=?,phone=?,website=?,address_line1=?,address_line2=?,city=?,state_region=?,state_code=?,postal_code=?,country_code=?,gstin=?,pan=?,tax_registration_type=?,default_currency=?,reporting_currency=?,timezone=?,financial_year_start_month=?,financial_year_start_day=?,invoice_prefix=?,next_invoice_number=?,quotation_prefix=?,next_quotation_number=?,default_payment_terms_days=?,default_tax_inclusive=? WHERE workspace_id=?';
+            $sql = 'UPDATE business_profiles SET legal_name=?,display_name=?,email=?,phone=?,website=?,address_line1=?,address_line2=?,city=?,state_region=?,state_code=?,postal_code=?,country_code=?,gstin=?,pan=?,tax_registration_type=?,default_currency=?,reporting_currency=?,timezone=?,financial_year_start_month=?,financial_year_start_day=?,invoice_prefix=?,next_invoice_number=?,quotation_prefix=?,next_quotation_number=?,default_payment_terms_days=?,default_tax_inclusive=?,logo_path=? WHERE workspace_id=?';
             $stmt = $pdo->prepare($sql);
             $stmt->execute([
                 $data['legal_name'],$data['display_name'],$data['email'] ?: null,$data['phone'] ?: null,$data['website'] ?: null,
@@ -100,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $data['state_code'] ?: null,$data['postal_code'] ?: null,$data['country_code'],$data['gstin'] ?: null,$data['pan'] ?: null,
                 $data['tax_registration_type'],$data['default_currency'],$data['reporting_currency'],$data['timezone'],
                 $data['financial_year_start_month'],$data['financial_year_start_day'],$data['invoice_prefix'],$data['next_invoice_number'],
-                $data['quotation_prefix'],$data['next_quotation_number'],$data['default_payment_terms_days'],$data['default_tax_inclusive'],$workspaceId
+                $data['quotation_prefix'],$data['next_quotation_number'],$data['default_payment_terms_days'],$data['default_tax_inclusive'],$logoPath,$workspaceId
             ]);
             $upsertTax = $pdo->prepare('INSERT INTO business_tax_rates (workspace_id,component_code,label,rate,is_active) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE label=VALUES(label),rate=VALUES(rate),is_active=VALUES(is_active)');
             foreach ($taxInput as $code => $tax) $upsertTax->execute([$workspaceId,$code,$tax['label'],$tax['rate'],$tax['active']]);
@@ -112,10 +112,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             error_log('[FreelanceOS] Business settings save failed: '.$e->getMessage());
-            $error = 'Could not save settings. Check the database migration and try again.';
+            if ($newLogoAbsolute && is_file($newLogoAbsolute)) @unlink($newLogoAbsolute);\n            $error = 'Could not save settings. Check the database migration and try again.';
         }
     }
-    $profile = array_merge($profile, $data);
+    if ($error !== '' && $newLogoAbsolute && is_file($newLogoAbsolute)) @unlink($newLogoAbsolute);\n    $profile = array_merge($profile, $data);\n    if ($error !== '' && isset($logoPath)) $profile['logo_path'] = $oldLogoPath ?: null;
     foreach ($taxInput as $code => $tax) $taxRows[$code] = ['component_code'=>$code,'label'=>$tax['label'],'rate'=>$tax['rate'],'is_active'=>$tax['active']];
 }
 
@@ -135,9 +135,11 @@ function settingsField(string $label, string $name, mixed $value, string $type='
 </nav><div class="sidebar-bottom"><div class="user-chip"><span class="avatar"><?=e(strtoupper(substr($_SESSION['user_name'],0,1)))?></span><span><?=e($_SESSION['user_name'])?><small><?=e(ucwords(str_replace('_',' ',current_workspace_role())))?></small></span></div><form method="post" action="logout.php" class="logout-form"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><button class="logout" type="submit">Sign out ↗</button></form></div></aside>
 <main class="main"><header class="topbar"><div><p class="eyebrow"><?=e($_SESSION['workspace_name'] ?? 'WORKSPACE')?> / CONFIGURATION</p><h1>Business settings</h1><p class="muted">Set up your business identity and billing defaults before creating quotations and invoices.</p></div></header>
 <?php if($flash):?><div class="alert" role="status"><?=e($flash['message'])?></div><?php endif;?><?php if($error):?><div class="alert error" role="alert"><?=e($error)?></div><?php endif;?>
-<form method="post">
+<form method="post" enctype="multipart/form-data">
 <input type="hidden" name="_csrf" value="<?=e(csrf_token())?>">
 <section class="panel settings-section"><div class="panel-head"><div><h2>Business identity</h2><p class="muted">These details will appear on future quotations and invoices.</p></div></div><div class="form-grid">
+<div class="field wide"><label for="business_logo">Business logo</label><input id="business_logo" name="business_logo" type="file" accept="image/png,image/jpeg,image/webp"><small class="logo-upload-help">PNG, JPG or WebP · maximum 2 MB · maximum 3000 × 3000 pixels. Used across your workspace, quotations, invoices and email branding.</small></div>
+<?php if (!empty($profile['logo_path'])): ?><div class="field wide"><div class="business-logo-preview"><img src="<?=e($profile['logo_path'])?>" alt="Current business logo"><label class="check-field"><input type="checkbox" name="remove_logo" value="1"> Remove current logo (unless replaced by a new upload)</label></div></div><?php endif; ?>
 <?php settingsField('Legal business name','legal_name',$profile['legal_name'],'text',true,'Registered/legal name, if applicable.');settingsField('Display name','display_name',$profile['display_name'],'text',true,'Name shown prominently on documents.');settingsField('Business email','email',$profile['email'],'email');settingsField('Business phone','phone',$profile['phone'],'tel');settingsField('Website','website',$profile['website'],'url');settingsField('GSTIN / tax registration number','gstin',$profile['gstin'],'text',false,'Leave blank while unregistered. Enter a valid GSTIN only after registration is granted; the first two digits must match the supplier state code.');settingsField('PAN','pan',$profile['pan'],'text'); ?>
 <div class="field"><label for="tax_registration_type">Tax registration / business tax status</label><select id="tax_registration_type" name="tax_registration_type"><?php foreach($taxTypes as $v=>$label):?><option value="<?=e($v)?>" <?=$profile['tax_registration_type']===$v?'selected':''?>><?=e($label)?></option><?php endforeach;?></select></div><p class="field-hint wide">Choose Not registered while you do not have an active GST registration. Only switch to Regular GST after your GST registration is granted and you have the GSTIN. Unregistered businesses issue ordinary commercial invoices and must not add GST as a separate tax. The app will enable GST document and tax options only for the registered status. Supply and place-of-supply details are captured separately on each document.</p>
 </div></section>
