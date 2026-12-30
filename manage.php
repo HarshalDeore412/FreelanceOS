@@ -68,7 +68,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
                             $r=[];foreach($allowed as $field)$r[$field]=isset($positions[$field])?trim((string)($data[$positions[$field]]??'')):'';
                             if($r['name']===''||($r['email']!==''&&!filter_var($r['email'],FILTER_VALIDATE_EMAIL))||($r['estimated_value']!==''&&(!is_numeric($r['estimated_value'])||(float)$r['estimated_value']<0))||!valid_date_or_empty($r['next_follow_up'])){$skipped++;continue;}
                             if(!in_array($r['status'],['new','contacted','qualified','proposal','won','lost'],true))$r['status']='new';
-                            $stmt->execute([$workspaceId,$r['name'],$r['business']?:null,$r['email']?:null,$r['phone']?:null,$r['source']?:null,$r['status']?:'new',$r['estimated_value']!==''?$r['estimated_value']:0,$r['next_follow_up']?:null,$r['notes']?:null]);$inserted++;
+                            $stmt->execute([$workspaceId,$r['name'],$r['business']?:null,$r['email']?:null,$r['phone']?:null,$r['source']?:null,$r['status']?:'new',$r['estimated_value']!==''?$r['estimated_value']:0,$r['next_follow_up']?:null,$r['notes']?:null]);$newLeadId=(int)$pdo->lastInsertId();log_activity($pdo,'import','lead',$newLeadId,'Imported lead from CSV',['source'=>'csv']);$inserted++;
                             if($inserted+$skipped>=1000)break;
                         }
                         $pdo->commit();if($inserted)log_activity($pdo,'import','lead',null,"Imported {$inserted} leads",['inserted'=>$inserted,'skipped'=>$skipped]);
@@ -132,9 +132,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
                     }else{
                         if($id<1)throw new RuntimeException('Invalid record selected.');
                         $set=implode(',',array_map(static fn($f)=>$f.'=?',array_keys($values)));
+                        $leadChanges=[];if($key==='leads'){$beforeStmt=$pdo->prepare('SELECT * FROM leads WHERE id=? AND workspace_id=?');$beforeStmt->execute([$id,$workspaceId]);$beforeLead=$beforeStmt->fetch()?:[];foreach($values as $field=>$newValue){$oldValue=$beforeLead[$field]??null;if((string)($oldValue??'')!==(string)($newValue??''))$leadChanges[]=$m['fields'][$field][0]??$field;}}
                         $s=$pdo->prepare('UPDATE '.$m['table'].' SET '.$set.' WHERE id=? AND workspace_id=?');$s->execute(array_merge(array_values($values),[$id,$workspaceId]));
                         if($s->rowCount()===0){$check=$pdo->prepare('SELECT COUNT(*) FROM '.$m['table'].' WHERE id=? AND workspace_id=?');$check->execute([$id,$workspaceId]);if((int)$check->fetchColumn()!==1)throw new RuntimeException('Record not found in this workspace.');}
-                        log_activity($pdo,'update',rtrim($key,'s'),$id,'Updated '.$m['title'].' record');flash($m['title'].' record updated.');
+                        log_activity($pdo,'update',rtrim($key,'s'),$id,'Updated '.$m['title'].' record',$key==='leads'&&$leadChanges?['changed_fields'=>$leadChanges]:[]);flash($m['title'].' record updated.');
                     }
                     header('Location: manage.php?module='.$key);exit;
                 }catch(Throwable $e){$error=$e instanceof RuntimeException?$e->getMessage():'Could not save this record. Check the entered values and try again.';if(!($e instanceof RuntimeException))error_log('[FreelanceOS] Record save failed: '.$e->getMessage());}
@@ -152,7 +153,7 @@ if($key==='leads'&&$rows){
  $marks=implode(',',array_fill(0,count($leadIds),'?'));
  $activityStmt=$pdo->prepare("SELECT entity_id,action,description,metadata,created_at FROM activity_logs WHERE workspace_id=? AND entity_type='lead' AND entity_id IN ($marks) ORDER BY created_at DESC,id DESC");
  $activityStmt->execute(array_merge([$workspaceId],$leadIds));
- foreach($activityStmt->fetchAll() as $event){$lid=(int)$event['entity_id'];$leadTimelines[$lid][]=['kind'=>'activity','title'=>ucwords(str_replace('_',' ',(string)$event['action'])),'description'=>(string)($event['description']??''),'created_at'=>(string)$event['created_at'],'status'=>''];}
+ foreach($activityStmt->fetchAll() as $event){$lid=(int)$event['entity_id'];$description=(string)($event['description']??'');$metadata=json_decode((string)($event['metadata']??''),true);if(is_array($metadata)&&!empty($metadata['changed_fields'])&&is_array($metadata['changed_fields']))$description.=' · Changed: '.implode(', ',array_map('strval',$metadata['changed_fields']));$leadTimelines[$lid][]=['kind'=>'activity','title'=>ucwords(str_replace('_',' ',(string)$event['action'])),'description'=>$description,'created_at'=>(string)$event['created_at'],'status'=>''];}
  $emailStmt=$pdo->prepare("SELECT related_id,recipient_email,subject,status,transport,error_message,created_at FROM email_logs WHERE workspace_id=? AND related_type='lead' AND related_id IN ($marks) ORDER BY created_at DESC,id DESC");
  $emailStmt->execute(array_merge([$workspaceId],$leadIds));
  foreach($emailStmt->fetchAll() as $event){$lid=(int)$event['related_id'];$status=(string)$event['status'];$leadEmailCounts[$lid][$status]=($leadEmailCounts[$lid][$status]??0)+1;$leadTimelines[$lid][]=['kind'=>'email','title'=>$status==='accepted'?'Email accepted by transport':ucfirst($status).' email','description'=>(string)$event['subject'].' · '.(string)$event['recipient_email'].(!empty($event['error_message'])?' · '.$event['error_message']:''),'created_at'=>(string)$event['created_at'],'status'=>$status];}
