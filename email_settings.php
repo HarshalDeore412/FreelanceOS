@@ -16,7 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
  verify_csrf();
  $action = (string)($_POST['action'] ?? 'save');
  if ($action === 'save') {
-  $transport=(string)($_POST['transport']??'mail');
+  $transport=(string)($_POST['transport']??'smtp');
   $fromName=trim((string)($_POST['from_name']??''));$fromEmail=strtolower(trim((string)($_POST['from_email']??'')));
   $replyTo=strtolower(trim((string)($_POST['reply_to']??'')));
   $host=trim((string)($_POST['smtp_host']??''));$port=filter_var($_POST['smtp_port']??587,FILTER_VALIDATE_INT);
@@ -65,7 +65,7 @@ $flash=get_flash();
 <main class="main"><header class="topbar"><div><p class="eyebrow">WORKSPACE / COMMUNICATIONS</p><h1>Email settings</h1><p class="muted">Configure PHP mail() or SMTP for this workspace.</p></div><a class="btn secondary" href="email.php">Open Mail Center</a></header>
 <?php if($flash):?><div class="alert success"><?=e($flash['message'])?></div><?php endif;?><?php if($error):?><div class="alert error"><?=e($error)?></div><?php endif;?>
 <section class="panel"><h2>Sender and delivery</h2><form method="post"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="save">
-<div class="form-grid"><div class="field"><label>Delivery method</label><select name="transport"><option value="mail" <?=$settings['transport']==='mail'?'selected':''?>>PHP mail()</option><option value="smtp" <?=$settings['transport']==='smtp'?'selected':''?>>SMTP</option></select></div>
+<div class="form-grid"><div class="field"><label>Delivery method</label><select name="transport"><option value="mail" <?=$settings['transport']==='mail'?'selected':''?>>PHP mail()</option><option value="smtp" <?=$settings['transport']==='smtp'?'selected':''?>>SMTP (default)</option></select></div>
 <div class="field"><label>Sender name</label><input name="from_name" maxlength="160" required value="<?=e($settings['from_name'])?>"></div><div class="field"><label>Sender email</label><input type="email" name="from_email" maxlength="190" required value="<?=e($settings['from_email'])?>"></div><div class="field"><label>Reply-to (optional)</label><input type="email" name="reply_to" value="<?=e($settings['reply_to']??'')?>"></div>
 <div class="field"><label>SMTP host</label><input name="smtp_host" placeholder="smtp.example.com" value="<?=e($settings['smtp_host']??'')?>"></div><div class="field"><label>SMTP port</label><input type="number" name="smtp_port" min="1" max="65535" value="<?=e($settings['smtp_port']??587)?>"></div><div class="field"><label>Encryption</label><select name="smtp_security"><option value="tls" <?=$settings['smtp_security']==='tls'?'selected':''?>>STARTTLS</option><option value="ssl" <?=$settings['smtp_security']==='ssl'?'selected':''?>>SSL/TLS</option><option value="none" <?=$settings['smtp_security']==='none'?'selected':''?>>None (not recommended)</option></select></div><div class="field"><label>SMTP username</label><input name="smtp_username" value="<?=e($settings['smtp_username']??'')?>"></div>
 <div class="field"><label>SMTP password</label><input type="password" name="smtp_password" autocomplete="new-password" placeholder="<?=$saved?'Leave blank to keep saved password':'Enter SMTP password'?>"></div><div class="field"><label><input type="checkbox" name="smtp_auth" value="1" <?=$settings['smtp_auth']?'checked':''?>> SMTP authentication required</label></div></div>
