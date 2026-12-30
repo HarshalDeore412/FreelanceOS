@@ -8,7 +8,7 @@ $currencies = ['INR','USD','GBP','EUR','AUD'];
 $countries = ['IN'=>'India','US'=>'United States','GB'=>'United Kingdom','AU'=>'Australia','CA'=>'Canada','AE'=>'United Arab Emirates','SG'=>'Singapore','ZZ'=>'Other'];
 $taxTypes = ['unregistered'=>'Not registered','regular'=>'Regular GST','composition'=>'Composition GST','other'=>'Other / foreign tax registration'];
 $timezones = DateTimeZone::listIdentifiers();
-$error = '';\n$newLogoAbsolute = null;\n$oldLogoPath = (string)($profile['logo_path'] ?? '');
+$error = '';\n$newLogoAbsolute = null;\n$oldLogoPath = (string)($profile['logo_path'] ?? '');\n$newLogoAbsolute = null;\n$oldLogoPath = (string)($profile['logo_path'] ?? '');
 
 $profileStmt = $pdo->prepare('SELECT * FROM business_profiles WHERE workspace_id=? LIMIT 1');
 $profileStmt->execute([$workspaceId]);
@@ -112,10 +112,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             error_log('[FreelanceOS] Business settings save failed: '.$e->getMessage());
-            if ($newLogoAbsolute && is_file($newLogoAbsolute)) @unlink($newLogoAbsolute);\n            $error = 'Could not save settings. Check the database migration and try again.';
+            if ($newLogoAbsolute && is_file($newLogoAbsolute)) @unlink($newLogoAbsolute);\n            if ($newLogoAbsolute && is_file($newLogoAbsolute)) @unlink($newLogoAbsolute);\n            $error = 'Could not save settings. Check the database migration and try again.';
         }
     }
-    if ($error !== '' && $newLogoAbsolute && is_file($newLogoAbsolute)) @unlink($newLogoAbsolute);\n    $profile = array_merge($profile, $data);\n    if ($error !== '' && isset($logoPath)) $profile['logo_path'] = $oldLogoPath ?: null;
+    if ($error !== '' && $newLogoAbsolute && is_file($newLogoAbsolute)) @unlink($newLogoAbsolute);\n    if ($error !== '' && $newLogoAbsolute && is_file($newLogoAbsolute)) @unlink($newLogoAbsolute);\n    $profile = array_merge($profile, $data);\n    if ($error !== '' && isset($logoPath)) $profile['logo_path'] = $oldLogoPath ?: null;\n    if ($error !== '' && isset($logoPath)) $profile['logo_path'] = $oldLogoPath ?: null;
     foreach ($taxInput as $code => $tax) $taxRows[$code] = ['component_code'=>$code,'label'=>$tax['label'],'rate'=>$tax['rate'],'is_active'=>$tax['active']];
 }
 
