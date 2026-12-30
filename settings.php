@@ -25,6 +25,7 @@ if (!$profile) {
     $profile = $profileStmt->fetch();
 }
 $oldLogoPath = (string)($profile['logo_path'] ?? '');
+$currentLogoUrl = business_logo_url($workspaceId);
 
 $taxStmt = $pdo->prepare('SELECT component_code,label,rate,is_active FROM business_tax_rates WHERE workspace_id=?');
 $taxStmt->execute([$workspaceId]);
@@ -146,7 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $oldAbsolute = __DIR__ . '/' . $oldLogoPath;
                 if (is_file($oldAbsolute)) @unlink($oldAbsolute);
             }
-            flash('Business and billing settings saved.');
+            flash('Workspace and business settings saved.');
             header('Location: settings.php');
             exit;
         } catch (Throwable $e) {
@@ -158,6 +159,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($error !== '' && $newLogoAbsolute && is_file($newLogoAbsolute)) @unlink($newLogoAbsolute);
     $profile = array_merge($profile, $data);
+    $workspaceName = $data['workspace_name'];
     if ($error !== '' && isset($logoPath)) $profile['logo_path'] = $oldLogoPath ?: null;
     foreach ($taxInput as $code => $tax) $taxRows[$code] = ['component_code'=>$code,'label'=>$tax['label'],'rate'=>$tax['rate'],'is_active'=>$tax['active']];
 }
@@ -182,7 +184,7 @@ function settingsField(string $label, string $name, mixed $value, string $type='
 <?php settingsField('Workspace name','workspace_name',$workspaceName,'text',true,'This name will appear on quotations, invoices and email communications.');?></div></section>
 <section class="panel settings-section"><div class="panel-head"><div><h2>Business identity</h2><p class="muted">These details will appear on future quotations and invoices.</p></div></div><div class="form-grid">
 <div class="field wide"><label for="business_logo">Business logo</label><input id="business_logo" name="business_logo" type="file" accept="image/png,image/jpeg,image/webp"><small class="logo-upload-help">PNG, JPG or WebP · maximum 2 MB · maximum 3000 × 3000 pixels. Used across your workspace, quotations, invoices and email branding.</small></div>
-<?php if (!empty($profile['logo_path'])): ?><div class="field wide"><div class="business-logo-preview"><img src="<?=e($profile['logo_path'])?>" alt="Current business logo"><label class="check-field"><input type="checkbox" name="remove_logo" value="1"> Remove current logo (unless replaced by a new upload)</label></div></div><?php endif; ?>
+<?php if ($currentLogoUrl): ?><div class="field wide"><div class="business-logo-preview"><img src="<?=e($currentLogoUrl)?>" alt="Current business logo"><label class="check-field"><input type="checkbox" name="remove_logo" value="1"> Remove current logo (unless replaced by a new upload)</label></div></div><?php endif; ?>
 <?php settingsField('Legal business name','legal_name',$profile['legal_name'],'text',true,'Registered/legal name, if applicable.');settingsField('Display name','display_name',$profile['display_name'],'text',true,'Name shown prominently on documents.');settingsField('Business email','email',$profile['email'],'email');settingsField('Business phone','phone',$profile['phone'],'tel');settingsField('Website','website',$profile['website'],'url');settingsField('GSTIN / tax registration number','gstin',$profile['gstin'],'text',false,'Leave blank while unregistered. Enter a valid GSTIN only after registration is granted; the first two digits must match the supplier state code.');settingsField('PAN','pan',$profile['pan'],'text'); ?>
 <div class="field"><label for="tax_registration_type">Tax registration / business tax status</label><select id="tax_registration_type" name="tax_registration_type"><?php foreach($taxTypes as $v=>$label):?><option value="<?=e($v)?>" <?=$profile['tax_registration_type']===$v?'selected':''?>><?=e($label)?></option><?php endforeach;?></select></div><p class="field-hint wide">Choose Not registered while you do not have an active GST registration. Only switch to Regular GST after your GST registration is granted and you have the GSTIN. Unregistered businesses issue ordinary commercial invoices and must not add GST as a separate tax. The app will enable GST document and tax options only for the registered status. Supply and place-of-supply details are captured separately on each document.</p>
 </div></section>
