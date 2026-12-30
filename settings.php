@@ -176,12 +176,12 @@ function settingsField(string $label, string $name, mixed $value, string $type='
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Business settings · FreelanceOS</title><link rel="stylesheet" href="assets/css/app.css"><script defer src="assets/js/app.js"></script></head>
 <body><div class="layout">
 <?php render_app_sidebar(); ?>
-<main class="main"><header class="topbar"><div><p class="eyebrow"><?=e($_SESSION['workspace_name'] ?? 'WORKSPACE')?> / CONFIGURATION</p><h1>Workspace &amp; business settings</h1><p class="muted">Edit your workspace name, business identity and billing defaults before creating quotations and invoices.</p></div></header>
+<main class="main"><header class="topbar"><div><p class="eyebrow"><?=e($_SESSION['workspace_name'] ?? 'WORKSPACE')?> / CONFIGURATION</p><h1>Workspace &amp; business settings</h1><p class="muted">Manage your internal workspace label, business identity and billing defaults.</p></div></header>
 <?php if($flash):?><div class="alert" role="status"><?=e($flash['message'])?></div><?php endif;?><?php if($error):?><div class="alert error" role="alert"><?=e($error)?></div><?php endif;?>
 <form method="post" enctype="multipart/form-data">
 <input type="hidden" name="_csrf" value="<?=e(csrf_token())?>">
-<section class="panel settings-section"><div class="panel-head"><div><h2>Workspace details</h2><p class="muted">This is the workspace name shown in the sidebar, dashboard and document branding. It is separate from your legal and display business names.</p></div></div><div class="form-grid">
-<?php settingsField('Workspace name','workspace_name',$workspaceName,'text',true,'This name will appear on quotations, invoices and email communications.');?></div></section>
+<section class="panel settings-section"><div class="panel-head"><div><h2>Workspace details</h2><p class="muted">Internal identifier for the owner. It is never shown to clients or printed on business documents.</p></div></div><div class="form-grid">
+<?php settingsField('Workspace name','workspace_name',$workspaceName,'text',true,'Used only to identify this workspace internally.');?></div></section>
 <section class="panel settings-section"><div class="panel-head"><div><h2>Business identity</h2><p class="muted">These details will appear on future quotations and invoices.</p></div></div><div class="form-grid">
 <div class="field wide"><label for="business_logo">Business logo</label><input id="business_logo" name="business_logo" type="file" accept="image/png,image/jpeg,image/webp"><small class="logo-upload-help">PNG, JPG or WebP · maximum 2 MB · maximum 3000 × 3000 pixels. Used across your workspace, quotations, invoices and email branding.</small></div>
 <?php if ($currentLogoUrl): ?><div class="field wide"><div class="business-logo-preview"><img src="<?=e($currentLogoUrl)?>" alt="Current business logo"><label class="check-field"><input type="checkbox" name="remove_logo" value="1"> Remove current logo (unless replaced by a new upload)</label></div></div><?php endif; ?>
