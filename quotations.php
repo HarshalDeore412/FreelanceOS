@@ -122,7 +122,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $increment = $pdo->prepare('UPDATE business_profiles SET next_quotation_number=next_quotation_number+1 WHERE workspace_id=?');
                 $increment->execute([$workspaceId]);
                 $businessSnapshot = [
-                    'workspace_name'=>(string)($_SESSION['workspace_name']??''),'legal_name'=>$profile['legal_name'],'display_name'=>$profile['display_name'],'email'=>$profile['email'],'phone'=>$profile['phone'],
+                    'legal_name'=>$profile['legal_name'],'display_name'=>$profile['display_name'],'email'=>$profile['email'],'phone'=>$profile['phone'],
                     'website'=>$profile['website'],'address_line1'=>$profile['address_line1'],'address_line2'=>$profile['address_line2'],
                     'city'=>$profile['city'],'state_region'=>$profile['state_region'],'state_code'=>$profile['state_code'],
                     'postal_code'=>$profile['postal_code'],'country_code'=>$profile['country_code'],'gstin'=>$profile['gstin'],'pan'=>$profile['pan'],'tax_registration_type'=>$profile['tax_registration_type'],'tax_inclusive'=>(int)$taxInclusive
