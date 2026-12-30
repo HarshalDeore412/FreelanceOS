@@ -123,7 +123,7 @@ function render_app_sidebar(): void {
         'reports.php' => 'reports',
         'email.php','email_settings.php','email_templates.php','email_suppressions.php' => 'mail',
         'team.php' => 'team',
-        'settings.php' => 'settings',
+        'settings.php' => 'workspace',
         default => ''
     };
     $link = static function(string $key,string $href,string $label) use ($active): string {
@@ -141,7 +141,7 @@ function render_app_sidebar(): void {
     }
     echo '</div><div class="sidebar-group"><span class="sidebar-group-label">ADMINISTRATION</span>';
     if (can('manage_team')) echo $link('team','team.php','Team');
-    if (can('manage_workspace')) echo $link('settings','settings.php','Workspace details');
+    if (can('manage_workspace')) echo $link('workspace','settings.php','Workspace details');
     echo '</div></nav>';
     echo '<div class="sidebar-bottom"><div class="user-chip"><span class="avatar">'.e(strtoupper(substr((string)($_SESSION['user_name'] ?? 'U'),0,1))).'</span><span class="user-details">'.e((string)($_SESSION['user_name'] ?? 'User')).'<small>'.e(ucwords(str_replace('_',' ',current_workspace_role()))).'</small></span></div><form method="post" action="logout.php" class="logout-form"><input type="hidden" name="_csrf" value="'.e(csrf_token()).'"><button class="logout" type="submit">'.sidebar_icon('settings').'<span>Sign out</span><span class="logout-arrow">↗</span></button></form></div>';
     echo '</aside>';
