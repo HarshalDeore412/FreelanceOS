@@ -20,7 +20,7 @@ $profile = $profileStmt->fetch();
 
 if (!$profile) {
     $create = $pdo->prepare('INSERT INTO business_profiles (workspace_id,legal_name,display_name) VALUES (?,?,?)');
-    $create->execute([$workspaceId, (string)($_SESSION['workspace_name'] ?? ''), (string)($_SESSION['workspace_name'] ?? '')]);
+    $create->execute([$workspaceId, '', '']);
     $profileStmt->execute([$workspaceId]);
     $profile = $profileStmt->fetch();
 }
