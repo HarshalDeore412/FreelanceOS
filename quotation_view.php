@@ -31,7 +31,7 @@ $clientAddress=array_filter([($client['address']??null),($client['email']??null)
 <style>
 .quotation-paper{max-width:1040px;margin:18px auto;background:#fff;padding:42px;border:1px solid #e5eaf0;border-radius:14px;color:#172033;box-shadow:0 2px 8px rgba(20,35,55,.03)}
 .quotation-head{display:flex;justify-content:space-between;gap:28px;border-bottom:2px solid #172033;padding-bottom:24px}
-.quotation-brand{min-width:0}.quotation-brand h2{font-size:24px;line-height:1.25;margin:0 0 8px;overflow-wrap:anywhere}.quotation-brand p,.quotation-meta p{margin:4px 0;color:#657286;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.quotation-brand{min-width:0}.quotation-brand .business-document-logo{max-width:190px;max-height:80px}.quotation-brand h2{font-size:24px;line-height:1.25;margin:0 0 8px;overflow-wrap:anywhere}.quotation-brand p,.quotation-meta p{margin:4px 0;color:#657286;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .quotation-meta{text-align:right;min-width:190px}.quotation-meta h2{font-size:21px;letter-spacing:1px;margin:0 0 8px}.quotation-meta p strong{color:#172033}
 .quotation-parties{display:grid;grid-template-columns:1fr 1fr;gap:32px;padding:26px 0}
 .quotation-parties h3,.quotation-totals h3{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:#78869a;margin:0 0 10px}
