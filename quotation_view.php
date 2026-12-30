@@ -70,7 +70,7 @@ $clientAddress=array_filter([($client['address']??null),($client['email']??null)
 <header class="quotation-head">
 <div class="quotation-brand"><?=business_document_logo_html()?>
 <h2><?=qv($business['display_name']??$business['legal_name']??'Business name')?></h2>
-<?php if(!empty($_SESSION['workspace_name'])):?><p class="document-workspace-name">Workspace: <?=e($_SESSION['workspace_name'])?></p><?php endif;?>
+
 <?php if(!empty($business['legal_name'])&&($business['legal_name']??'')!==($business['display_name']??'')):?><p><?=qv($business['legal_name'])?></p><?php endif;?>
 <p><?=e(implode(', ',$addressParts))?></p>
 <p><?=qv($business['email']??null)?> · <?=qv($business['phone']??null)?></p>
