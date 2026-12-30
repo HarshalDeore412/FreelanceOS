@@ -36,7 +36,7 @@ $invoiceRows = $invoiceStmt->fetchAll();
 $paymentStmt = $pdo->prepare("SELECT i.currency, COUNT(p.id) AS payment_count, SUM(p.amount) AS received
     FROM payments p
     INNER JOIN invoices i ON i.id = p.invoice_id AND i.workspace_id = p.workspace_id
-    WHERE p.workspace_id = ? AND p.paid_on BETWEEN ? AND ? AND i.status <> 'cancelled'
+    WHERE p.workspace_id = ? AND p.paid_on BETWEEN ? AND ?
     GROUP BY i.currency");
 $paymentStmt->execute([$workspaceId, $startDate, $endDate]);
 $paymentRows = $paymentStmt->fetchAll();
