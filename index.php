@@ -78,33 +78,7 @@ $flash = get_flash();
 </head>
 <body>
 <div class="layout">
-<aside class="sidebar">
-    <a class="brand" href="index.php"><?=business_brand_mark_html()?><span>FreelanceOS<small>WORKSPACE</small></span></a>
-    <nav>
-        <a class="active" href="index.php">▦ <span>Dashboard</span></a>
-        <a href="manage.php?module=leads">◎ <span>Leads</span></a>
-        <a href="manage.php?module=clients">♙ <span>Clients</span></a>
-        <a href="manage.php?module=projects">▤ <span>Projects</span></a>
-        <a href="manage.php?module=tasks">☑ <span>Tasks</span></a>
-        <a href="quotations.php">▧ <span>Quotations</span></a>
-        <a href="invoices.php">▤ <span>Invoices</span></a>
-        <a href="expenses.php">₹ <span>Expenses</span></a>
-        <a href="reports.php">▥ <span>Reports</span></a><a href="email.php">✉ <span>Mail Center</span></a>
-        <a href="index.php#billing">₹ <span>Billing</span></a>
-        <?php if (can('manage_team')): ?><a href="team.php">♧ <span>Team</span></a><?php endif; ?>
-        <?php if (can('manage_workspace')): ?><a href="settings.php">⚙ <span>Business settings</span></a><?php endif; ?>
-    </nav>
-    <div class="sidebar-bottom">
-        <div class="user-chip">
-            <span class="avatar"><?= e(strtoupper(substr($_SESSION['user_name'], 0, 1))) ?></span>
-            <span><?= e($_SESSION['user_name']) ?><small><?= e(ucwords(str_replace('_', ' ', current_workspace_role()))) ?></small></span>
-        </div>
-        <form method="post" action="logout.php" class="logout-form">
-            <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
-            <button class="logout" type="submit">Sign out ↗</button>
-        </form>
-    </div>
-</aside>
+<?php render_app_sidebar(); ?>
 
 <main class="main">
     <header class="topbar">
