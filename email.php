@@ -7,6 +7,7 @@ $workspaceId=current_workspace_id();
 $type=(string)($_GET['type']??$_POST['related_type']??'general');
 $id=filter_var($_GET['id']??$_POST['related_id']??0,FILTER_VALIDATE_INT)?:0;
 if(!in_array($type,['lead','quotation','invoice','general'],true))$type='general';
+if(in_array($type,['lead','quotation','invoice'],true)&&!$id){http_response_code(400);exit('Choose a valid lead, quotation or invoice before composing this email.');}
 $error='';$contextName='';$recipient='';$recipientName='';$subject='';$templateKey=$type==='lead'?'cold_outreach':($type==='quotation'?'quotation':($type==='invoice'?'invoice':'general'));
 $documentHtml='';$documentText='';
 if($type==='lead'&&$id){
@@ -48,6 +49,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  $to=strtolower(trim((string)($_POST['recipient_email']??$recipient)));$toName=trim((string)($_POST['recipient_name']??$recipientName));
  $subject=trim((string)($_POST['subject']??''));$message=trim((string)($_POST['message']??''));
  if(!filter_var($to,FILTER_VALIDATE_EMAIL))$error='Enter a valid recipient email address.';
+ elseif(strlen($toName)>160)$error='Recipient name must be 160 characters or fewer.';
+ elseif(strlen($message)>20000)$error='Email message must be 20,000 characters or fewer.';
  elseif($subject===''||strlen($subject)>220)$error='Subject is required and must be 220 characters or fewer.';
  elseif($message===''&&$type!=='quotation'&&$type!=='invoice')$error='Enter an email message.';
  elseif(!$template||(int)$template['is_active']!==1)$error='The HTML template for this email type is inactive. Activate it in Email templates first.';
