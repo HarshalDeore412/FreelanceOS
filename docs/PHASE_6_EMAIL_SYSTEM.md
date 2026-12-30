@@ -5,10 +5,10 @@
 - Workspace-specific sender name, sender email and optional Reply-To address.
 - Two delivery methods:
   - **PHP mail()** using the server's configured local mail transport.
-  - **SMTP** using a direct PHP socket implementation with SSL/TLS, STARTTLS and optional SMTP AUTH LOGIN.
+  - **SMTP (default)** using a direct PHP socket implementation with SSL/TLS, STARTTLS and optional SMTP AUTH LOGIN.
 - A multipart email with both HTML and plain-text alternatives.
 - Workspace HTML templates for cold outreach, quotations, invoices and general email.
-- Template editing for workspace owners and administrators.
+- Template editing for workspace owners and administrators, with a rendered HTML preview for saved and unsaved edits.
 - A Mail Center with recent send history and accepted/failed status.
 - Email actions from lead, quotation and invoice records.
 - Workspace-scoped recipient suppression list.
@@ -59,9 +59,9 @@ Open **Email settings** in FreelanceOS.
 
 Choose PHP mail(), then set the sender name and email address. This requires the hosting server to have a working local mail transport (for example, sendmail or an MTA). A default WSL PHP installation often does not have one configured, so the test may fail until a mail transport is installed and configured.
 
-### SMTP
+### SMTP (default)
 
-Choose SMTP and enter the values supplied by your email provider:
+New workspaces and the initial email settings default to SMTP. Existing saved workspaces keep their currently selected transport until an administrator changes and saves it. Choose SMTP and enter the values supplied by your email provider:
 - SMTP hostname
 - Port
 - SSL/TLS or STARTTLS
