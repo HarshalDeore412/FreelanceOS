@@ -29,7 +29,7 @@ $stats = $statsStmt->fetch();
 // Period-based finance summaries. Different currencies are never combined.
 $invoiceStmt=$pdo->prepare("SELECT currency,SUM(grand_total) AS invoiced FROM invoices WHERE workspace_id=? AND issue_date BETWEEN ? AND ? AND status NOT IN ('draft','cancelled') GROUP BY currency");
 $invoiceStmt->execute([$workspaceId,$periodFrom,$periodTo]);$invoiceRows=$invoiceStmt->fetchAll();
-$paymentStmt=$pdo->prepare("SELECT i.currency,SUM(p.amount) AS received FROM payments p INNER JOIN invoices i ON i.id=p.invoice_id AND i.workspace_id=p.workspace_id WHERE p.workspace_id=? AND p.paid_on BETWEEN ? AND ? GROUP BY i.currency");
+$paymentStmt=$pdo->prepare("SELECT i.currency,SUM(p.amount) AS received FROM payments p INNER JOIN invoices i ON i.id=p.invoice_id AND i.workspace_id=p.workspace_id WHERE p.workspace_id=? AND p.paid_on BETWEEN ? AND ? AND i.status <> 'cancelled' GROUP BY i.currency");
 $paymentStmt->execute([$workspaceId,$periodFrom,$periodTo]);$paymentRows=$paymentStmt->fetchAll();
 $expenseStmt=$pdo->prepare("SELECT currency,SUM(CASE WHEN status='paid' THEN amount ELSE 0 END) AS paid_expenses,SUM(CASE WHEN status='unpaid' THEN amount ELSE 0 END) AS unpaid_expenses FROM expenses WHERE workspace_id=? AND spent_on BETWEEN ? AND ? AND status<>'cancelled' GROUP BY currency");
 $expenseStmt->execute([$workspaceId,$periodFrom,$periodTo]);$expenseRows=$expenseStmt->fetchAll();
