@@ -8,7 +8,8 @@ $currencies = ['INR','USD','GBP','EUR','AUD'];
 $countries = ['IN'=>'India','US'=>'United States','GB'=>'United Kingdom','AU'=>'Australia','CA'=>'Canada','AE'=>'United Arab Emirates','SG'=>'Singapore','ZZ'=>'Other'];
 $taxTypes = ['unregistered'=>'Not registered','regular'=>'Regular GST','composition'=>'Composition GST','other'=>'Other / foreign tax registration'];
 $timezones = DateTimeZone::listIdentifiers();
-$error = '';\n$newLogoAbsolute = null;\n$oldLogoPath = (string)($profile['logo_path'] ?? '');\n$newLogoAbsolute = null;\n$oldLogoPath = (string)($profile['logo_path'] ?? '');
+$error = '';
+$newLogoAbsolute = null;
 
 $profileStmt = $pdo->prepare('SELECT * FROM business_profiles WHERE workspace_id=? LIMIT 1');
 $profileStmt->execute([$workspaceId]);
@@ -20,6 +21,7 @@ if (!$profile) {
     $profileStmt->execute([$workspaceId]);
     $profile = $profileStmt->fetch();
 }
+$oldLogoPath = (string)($profile['logo_path'] ?? '');
 
 $taxStmt = $pdo->prepare('SELECT component_code,label,rate,is_active FROM business_tax_rates WHERE workspace_id=?');
 $taxStmt->execute([$workspaceId]);
@@ -89,6 +91,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $taxInput[$code] = ['label'=>$label,'rate'=>$rate,'active'=>$active];
     }
 
+    $logoPath = $profile['logo_path'] ?? null;
+    $removeLogo = isset($_POST['remove_logo']) && $_POST['remove_logo'] === '1';
+    if (isset($_FILES['business_logo']) && ($_FILES['business_logo']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+        $upload = $_FILES['business_logo'];
+        if (($upload['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) $error = 'Logo upload failed. Choose the image again.';
+        elseif (!is_uploaded_file($upload['tmp_name']) || (int)$upload['size'] > 2 * 1024 * 1024) $error = 'Choose an image smaller than 2 MB.';
+        else {
+            $imageInfo = @getimagesize($upload['tmp_name']);
+            $mime = $imageInfo['mime'] ?? '';
+            $extensions = ['image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp'];
+            if (!$imageInfo || !isset($extensions[$mime]) || (int)$imageInfo[0] > 3000 || (int)$imageInfo[1] > 3000) $error = 'Use a valid PNG, JPG or WebP image up to 3000 × 3000 pixels.';
+            else {
+                $directory = dirname(__DIR__) . '/uploads/business-logos';
+                if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) $error = 'Could not prepare secure logo storage.';
+                else {
+                    $filename = bin2hex(random_bytes(16)) . '.' . $extensions[$mime];
+                    $destination = $directory . '/' . $filename;
+                    if (!move_uploaded_file($upload['tmp_name'], $destination)) $error = 'Could not save the uploaded logo.';
+                    else { $newLogoAbsolute = $destination; $logoPath = 'uploads/business-logos/' . $filename; }
+                }
+            }
+        }
+    } elseif ($removeLogo) $logoPath = null;
+
     if ($error === '') {
         try {
             $pdo->beginTransaction();
@@ -106,16 +132,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($taxInput as $code => $tax) $upsertTax->execute([$workspaceId,$code,$tax['label'],$tax['rate'],$tax['active']]);
             log_activity($pdo, 'update_settings', 'business_profile', (int)$profile['id'], 'Updated business and billing settings');
             $pdo->commit();
+            if ($oldLogoPath !== '' && $oldLogoPath !== $logoPath && preg_match('#^uploads/business-logos/[a-f0-9]{32}\\.(?:png|jpe?g|webp)$#i', $oldLogoPath)) {
+                $oldAbsolute = dirname(__DIR__) . '/' . $oldLogoPath;
+                if (is_file($oldAbsolute)) @unlink($oldAbsolute);
+            }
             flash('Business and billing settings saved.');
             header('Location: settings.php');
             exit;
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             error_log('[FreelanceOS] Business settings save failed: '.$e->getMessage());
-            if ($newLogoAbsolute && is_file($newLogoAbsolute)) @unlink($newLogoAbsolute);\n            if ($newLogoAbsolute && is_file($newLogoAbsolute)) @unlink($newLogoAbsolute);\n            $error = 'Could not save settings. Check the database migration and try again.';
+            if ($newLogoAbsolute && is_file($newLogoAbsolute)) @unlink($newLogoAbsolute);
+            $error = 'Could not save settings. Check the database migration and try again.';
         }
     }
-    if ($error !== '' && $newLogoAbsolute && is_file($newLogoAbsolute)) @unlink($newLogoAbsolute);\n    if ($error !== '' && $newLogoAbsolute && is_file($newLogoAbsolute)) @unlink($newLogoAbsolute);\n    $profile = array_merge($profile, $data);\n    if ($error !== '' && isset($logoPath)) $profile['logo_path'] = $oldLogoPath ?: null;\n    if ($error !== '' && isset($logoPath)) $profile['logo_path'] = $oldLogoPath ?: null;
+    if ($error !== '' && $newLogoAbsolute && is_file($newLogoAbsolute)) @unlink($newLogoAbsolute);
+    $profile = array_merge($profile, $data);
+    if ($error !== '' && isset($logoPath)) $profile['logo_path'] = $oldLogoPath ?: null;
     foreach ($taxInput as $code => $tax) $taxRows[$code] = ['component_code'=>$code,'label'=>$tax['label'],'rate'=>$tax['rate'],'is_active'=>$tax['active']];
 }
 
