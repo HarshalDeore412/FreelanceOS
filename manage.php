@@ -3,114 +3,173 @@ require __DIR__ . '/includes/bootstrap.php';
 require_login();
 
 $modules = [
- 'leads'=>['title'=>'Leads','table'=>'leads','fields'=>['name'=>['Contact name','text',true],'business'=>['Business','text',false],'email'=>['Email','email',false],'phone'=>['Phone','text',false],'source'=>['Source','text',false],'status'=>['Status','select',['new'=>'New','contacted'=>'Contacted','qualified'=>'Qualified','proposal'=>'Proposal','won'=>'Won','lost'=>'Lost']],'estimated_value'=>['Estimated value (₹)','number',false],'next_follow_up'=>['Next follow-up','date',false],'notes'=>['Notes','textarea',false]]],
+ 'leads'=>['title'=>'Leads','table'=>'leads','fields'=>['name'=>['Contact name','text',true],'business'=>['Business','text',false],'email'=>['Email','email',false],'phone'=>['Phone','text',false],'source'=>['Source','text',false],'status'=>['Status','select',['new'=>'New','contacted'=>'Contacted','qualified'=>'Qualified','proposal'=>'Proposal','won'=>'Won','lost'=>'Lost']],'estimated_value'=>['Estimated value','number',false],'next_follow_up'=>['Next follow-up','date',false],'notes'=>['Notes','textarea',false]]],
  'clients'=>['title'=>'Clients','table'=>'clients','fields'=>['name'=>['Client name','text',true],'company'=>['Company','text',false],'email'=>['Email','email',false],'phone'=>['Phone','text',false],'address'=>['Address','textarea',false],'gstin'=>['GSTIN / tax number','text',false],'country_code'=>['Country','select',['IN'=>'India','US'=>'United States','GB'=>'United Kingdom','AU'=>'Australia','CA'=>'Canada','AE'=>'United Arab Emirates','SG'=>'Singapore','ZZ'=>'Other']],'state_region'=>['State / region','text',false],'state_code'=>['State code','text',false],'notes'=>['Notes','textarea',false]]],
- 'projects'=>['title'=>'Projects','table'=>'projects','fields'=>['client_id'=>['Client','clients',true],'name'=>['Project name','text',true],'description'=>['Description','textarea',false],'status'=>['Status','select',['planned'=>'Planned','in_progress'=>'In progress','on_hold'=>'On hold','completed'=>'Completed','cancelled'=>'Cancelled']],'start_date'=>['Start date','date',false],'due_date'=>['Due date','date',false],'budget'=>['Budget (₹)','number',false]]],
+ 'projects'=>['title'=>'Projects','table'=>'projects','fields'=>['client_id'=>['Client','clients',true],'name'=>['Project name','text',true],'description'=>['Description','textarea',false],'status'=>['Status','select',['planned'=>'Planned','in_progress'=>'In progress','on_hold'=>'On hold','completed'=>'Completed','cancelled'=>'Cancelled']],'start_date'=>['Start date','date',false],'due_date'=>['Due date','date',false],'budget'=>['Budget','number',false]]],
  'tasks'=>['title'=>'Tasks','table'=>'tasks','fields'=>['project_id'=>['Project','projects',true],'title'=>['Task title','text',true],'details'=>['Details','textarea',false],'status'=>['Status','select',['todo'=>'To do','doing'=>'In progress','done'=>'Done']],'due_date'=>['Due date','date',false]]]
 ];
 $key=$_GET['module']??'leads';
 if(!isset($modules[$key])) $key='leads';
-$m=$modules[$key]; $error='';
+$m=$modules[$key]; $error=''; $workspaceId=current_workspace_id();
+
+$clients=[];$projects=[];
+if($key==='projects'){$s=$pdo->prepare('SELECT id,name,company FROM clients WHERE workspace_id=? ORDER BY name');$s->execute([$workspaceId]);$clients=$s->fetchAll();}
+if($key==='tasks'){$s=$pdo->prepare('SELECT id,name FROM projects WHERE workspace_id=? ORDER BY name');$s->execute([$workspaceId]);$projects=$s->fetchAll();}
+
+function module_related_record_exists(PDO $pdo,string $table,int $id,int $workspaceId): bool {
+    if(!in_array($table,['clients','projects'],true))return false;
+    $s=$pdo->prepare("SELECT COUNT(*) FROM {$table} WHERE id=? AND workspace_id=?");$s->execute([$id,$workspaceId]);return (int)$s->fetchColumn()===1;
+}
+function module_record_values(array $fields,array $input,int $workspaceId,PDO $pdo): array {
+    $values=[];$errors=[];
+    foreach($fields as $field=>$meta){
+        $value=trim((string)($input[$field]??''));
+        if($field==='gstin')$value=strtoupper($value);
+        if(($meta[2]??false)===true && $value===''){$errors[]=$meta[0].' is required.';continue;}
+        if($field==='email' && $value!=='' && !filter_var($value,FILTER_VALIDATE_EMAIL)){$errors[]='Enter a valid email address.';continue;}
+        if(in_array($field,['client_id','project_id'],true) && $value!=='' ){
+            $table=$field==='client_id'?'clients':'projects';
+            if(!module_related_record_exists($pdo,$table,(int)$value,$workspaceId)){$errors[]='Choose a valid related record from this workspace.';continue;}
+            $value=(string)(int)$value;
+        }
+        if(in_array($field,['estimated_value','budget'],true) && ($value!=='' && (!is_numeric($value)||(float)$value<0))){$errors[]='Enter a valid non-negative amount.';continue;}
+        if(in_array($field,['next_follow_up','start_date','due_date'],true) && !valid_date_or_empty($value)){$errors[]='Enter a valid date.';continue;}
+        if($meta[1]==='select' && $value!=='' && !array_key_exists($value,$meta[2])){$errors[]='Choose a valid '.$meta[0].'.';continue;}
+        if($field==='state_code' && strtoupper((string)($input['country_code']??'IN'))==='IN' && $value!=='' && !preg_match('/^[0-9]{2}$/',$value)){$errors[]='For Indian clients, state code must be the two-digit GST state code.';continue;}
+        if($field==='gstin' && $value!=='' && strtoupper((string)($input['country_code']??'IN'))==='IN' && (!preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/',$value) || (!empty($input['state_code']) && substr($value,0,2)!==trim((string)$input['state_code'])))){$errors[]='Enter a recipient GSTIN in the correct 15-character format and matching state code.';continue;}
+        $values[$field]=$value===''?null:$value;
+    }
+    return [$values,$errors];
+}
 
 if($_SERVER['REQUEST_METHOD']==='POST'){
- verify_csrf();
- $action=$_POST['action']??'create';
+    verify_csrf();
+    $action=(string)($_POST['action']??'create');
+    if($action==='import' && $key==='leads'){
+        require_permission('create');
+        if(!isset($_FILES['leads_csv']) || $_FILES['leads_csv']['error']!==UPLOAD_ERR_OK){$error='Please choose a valid CSV file to import.';}
+        elseif($_FILES['leads_csv']['size']>2*1024*1024){$error='CSV file must be 2 MB or smaller.';}
+        else{
+            $handle=fopen($_FILES['leads_csv']['tmp_name'],'r');
+            if(!$handle)$error='Unable to read the uploaded CSV file.';
+            else{
+                $headers=fgetcsv($handle);$allowed=['name','business','email','phone','source','status','estimated_value','next_follow_up','notes'];
+                $headers=is_array($headers)?array_map(static fn($v)=>preg_replace('/[^a-z0-9_]/','_',strtolower(trim((string)$v))),$headers):[];
+                if(!in_array('name',$headers,true))$error='CSV must include a name column.';
+                else{
+                    $positions=[];foreach($headers as $i=>$h){if(in_array($h,$allowed,true))$positions[$h]=$i;}
+                    $inserted=0;$skipped=0;$pdo->beginTransaction();
+                    try{
+                        $stmt=$pdo->prepare('INSERT INTO leads (workspace_id,name,business,email,phone,source,status,estimated_value,next_follow_up,notes) VALUES (?,?,?,?,?,?,?,?,?,?)');
+                        while(($data=fgetcsv($handle))!==false){
+                            if(count(array_filter($data,static fn($v)=>trim((string)$v)!==''))===0)continue;
+                            $r=[];foreach($allowed as $field)$r[$field]=isset($positions[$field])?trim((string)($data[$positions[$field]]??'')):'';
+                            if($r['name']===''||($r['email']!==''&&!filter_var($r['email'],FILTER_VALIDATE_EMAIL))||($r['estimated_value']!==''&&(!is_numeric($r['estimated_value'])||(float)$r['estimated_value']<0))||!valid_date_or_empty($r['next_follow_up'])){$skipped++;continue;}
+                            if(!in_array($r['status'],['new','contacted','qualified','proposal','won','lost'],true))$r['status']='new';
+                            $stmt->execute([$workspaceId,$r['name'],$r['business']?:null,$r['email']?:null,$r['phone']?:null,$r['source']?:null,$r['status']?:'new',$r['estimated_value']!==''?$r['estimated_value']:0,$r['next_follow_up']?:null,$r['notes']?:null]);$inserted++;
+                            if($inserted+$skipped>=1000)break;
+                        }
+                        $pdo->commit();if($inserted)log_activity($pdo,'import','lead',null,"Imported {$inserted} leads",['inserted'=>$inserted,'skipped'=>$skipped]);
+                        flash("Imported {$inserted} leads".($skipped?", skipped {$skipped} invalid rows.":'.'));fclose($handle);header('Location: manage.php?module=leads');exit;
+                    }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();error_log('[FreelanceOS] Lead import failed: '.$e->getMessage());$error='Import failed. Check the CSV columns and values.';}
+                }
+                if(is_resource($handle))fclose($handle);
+            }
+        }
+    }elseif($action==='convert' && $key==='leads'){
+        require_permission('create');
+        $leadId=(int)($_POST['id']??0);
+        try{
+            $pdo->beginTransaction();
+            $s=$pdo->prepare('SELECT * FROM leads WHERE id=? AND workspace_id=? FOR UPDATE');$s->execute([$leadId,$workspaceId]);$lead=$s->fetch();
+            if(!$lead)throw new RuntimeException('Lead not found in this workspace.');
+            if(!empty($lead['converted_client_id']))throw new RuntimeException('This lead has already been converted into a client.');
+            $existing=null;
+            if(!empty($lead['email'])){$s=$pdo->prepare('SELECT id,name FROM clients WHERE workspace_id=? AND LOWER(email)=LOWER(?) LIMIT 1');$s->execute([$workspaceId,$lead['email']]);$existing=$s->fetch();}
+            if($existing)throw new RuntimeException('A client with this email already exists ('.$existing['name'].'). Review that client before converting this lead.');
+            $s=$pdo->prepare('INSERT INTO clients (workspace_id,name,company,email,phone,notes) VALUES (?,?,?,?,?,?)');
+            $s->execute([$workspaceId,$lead['name'],$lead['business']?:null,$lead['email']?:null,$lead['phone']?:null,$lead['notes']?:null]);
+            $clientId=(int)$pdo->lastInsertId();
+            $s=$pdo->prepare("UPDATE leads SET converted_client_id=?,converted_at=NOW(),status='won' WHERE id=? AND workspace_id=? AND converted_client_id IS NULL");
+            $s->execute([$clientId,$leadId,$workspaceId]);
+            if($s->rowCount()!==1)throw new RuntimeException('Lead conversion could not be completed. Refresh and try again.');
+            log_activity($pdo,'convert','lead',$leadId,'Converted lead into client',['client_id'=>$clientId]);
+            log_activity($pdo,'create','client',$clientId,'Created from lead',['lead_id'=>$leadId]);
+            $pdo->commit();flash('Lead converted into a client successfully.');
+            header('Location: manage.php?module=clients');exit;
+        }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();$error=$e instanceof RuntimeException?$e->getMessage():'Could not convert this lead. Please try again.';if(!($e instanceof RuntimeException))error_log('[FreelanceOS] Lead conversion failed: '.$e->getMessage());}
+    }elseif(in_array($action,['create','update','delete'],true)){
+        $permission=$action==='create'?'create':($action==='update'?'update':'delete');require_permission($permission);
+        $id=(int)($_POST['id']??0);
+        if($action==='delete'){
+            try{
+                $pdo->beginTransaction();
+                $s=$pdo->prepare('SELECT id FROM '.$m['table'].' WHERE id=? AND workspace_id=? FOR UPDATE');$s->execute([$id,$workspaceId]);
+                if(!$s->fetch())throw new RuntimeException('Record not found in this workspace.');
+                $dependencies=[];
+                if($key==='clients'){
+                    foreach(['projects'=>'projects','invoices'=>'invoices'] as $table=>$label){$q=$pdo->prepare("SELECT COUNT(*) FROM {$table} WHERE client_id=? AND workspace_id=?");$q->execute([$id,$workspaceId]);if((int)$q->fetchColumn()>0)$dependencies[]=$label;}
+                }elseif($key==='projects'){
+                    foreach(['tasks'=>'tasks','invoices'=>'invoices','expenses'=>'expenses'] as $table=>$label){$q=$pdo->prepare("SELECT COUNT(*) FROM {$table} WHERE project_id=? AND workspace_id=?");$q->execute([$id,$workspaceId]);if((int)$q->fetchColumn()>0)$dependencies[]=$label;}
+                }
+                if($dependencies)throw new RuntimeException('Cannot delete this record because it is linked to '.implode(', ',$dependencies).'. Remove or reassign those records first.');
+                $s=$pdo->prepare('DELETE FROM '.$m['table'].' WHERE id=? AND workspace_id=?');$s->execute([$id,$workspaceId]);
+                log_activity($pdo,'delete',rtrim($key,'s'),$id,'Deleted '.$m['title'].' record');$pdo->commit();flash($m['title'].' record deleted.');
+                header('Location: manage.php?module='.$key);exit;
+            }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();$error=$e instanceof RuntimeException?$e->getMessage():'Could not delete this record. It may still be linked to another record.';if(!($e instanceof RuntimeException))error_log('[FreelanceOS] Record delete failed: '.$e->getMessage());}
+        }else{
+            [$values,$validationErrors]=module_record_values($m['fields'],$_POST,$workspaceId,$pdo);
+            if($validationErrors)$error=implode(' ',$validationErrors);
+            else{
+                try{
+                    if($action==='create'){
+                        $cols=array_merge(['workspace_id'],array_keys($values));$vals=array_merge([$workspaceId],array_values($values));
+                        $sql='INSERT INTO '.$m['table'].' ('.implode(',',$cols).') VALUES ('.implode(',',array_fill(0,count($cols),'?')).')';$s=$pdo->prepare($sql);$s->execute($vals);$id=(int)$pdo->lastInsertId();
+                        log_activity($pdo,'create',rtrim($key,'s'),$id,'Created '.$m['title'].' record');flash($m['title'].' record added.');
+                    }else{
+                        if($id<1)throw new RuntimeException('Invalid record selected.');
+                        $set=implode(',',array_map(static fn($f)=>$f.'=?',array_keys($values)));
+                        $s=$pdo->prepare('UPDATE '.$m['table'].' SET '.$set.' WHERE id=? AND workspace_id=?');$s->execute(array_merge(array_values($values),[$id,$workspaceId]));
+                        if($s->rowCount()===0){$check=$pdo->prepare('SELECT COUNT(*) FROM '.$m['table'].' WHERE id=? AND workspace_id=?');$check->execute([$id,$workspaceId]);if((int)$check->fetchColumn()!==1)throw new RuntimeException('Record not found in this workspace.');}
+                        log_activity($pdo,'update',rtrim($key,'s'),$id,'Updated '.$m['title'].' record');flash($m['title'].' record updated.');
+                    }
+                    header('Location: manage.php?module='.$key);exit;
+                }catch(Throwable $e){$error=$e instanceof RuntimeException?$e->getMessage():'Could not save this record. Check the entered values and try again.';if(!($e instanceof RuntimeException))error_log('[FreelanceOS] Record save failed: '.$e->getMessage());}
+            }
+        }
+    }else{$error='Unsupported action.';}
+}
 
- require_permission('create');
- if($key==='leads' && $action==='import'){
-  if(!isset($_FILES['leads_csv']) || $_FILES['leads_csv']['error']!==UPLOAD_ERR_OK){
-   $error='Please choose a valid CSV file to import.';
-  } elseif($_FILES['leads_csv']['size']>2*1024*1024){
-   $error='CSV file must be 2 MB or smaller.';
-  } else {
-   $handle=fopen($_FILES['leads_csv']['tmp_name'],'r');
-   if(!$handle){$error='Unable to read the uploaded CSV file.';}
-   else {
-    $headers=fgetcsv($handle);
-    $allowed=['name','business','email','phone','source','status','estimated_value','next_follow_up','notes'];
-    $headers=is_array($headers)?array_map(static fn($v)=>strtolower(trim((string)$v)), $headers):[];
-    $headers=array_map(static fn($v)=>preg_replace('/[^a-z0-9_]/','_', $v),$headers);
-    if(!in_array('name',$headers,true)) $error='CSV must include a name column. Use the sample header format shown in the import window.';
-    else {
-     $positions=[]; foreach($headers as $i=>$h){if(in_array($h,$allowed,true))$positions[$h]=$i;}
-     $inserted=0; $skipped=0; $pdo->beginTransaction();
-     try{
-      $stmt=$pdo->prepare('INSERT INTO leads (workspace_id,name,business,email,phone,source,status,estimated_value,next_follow_up,notes) VALUES (?,?,?,?,?,?,?,?,?,?)');
-      while(($data=fgetcsv($handle))!==false){
-       if(count(array_filter($data,static fn($v)=>trim((string)$v)!==''))===0) continue;
-       $record=[]; foreach($allowed as $field){$record[$field]=isset($positions[$field])?trim((string)($data[$positions[$field]]??'')):'';}
-       if($record['name']===''){ $skipped++; continue; }
-       if($record['email']!=='' && !filter_var($record['email'],FILTER_VALIDATE_EMAIL)){ $skipped++; continue; }
-       if($record['estimated_value']!=='' && (!is_numeric($record['estimated_value'])||(float)$record['estimated_value']<0)){ $skipped++; continue; }
-       if(!valid_date_or_empty($record['next_follow_up'])){ $skipped++; continue; }
-       if($record['status']==='' )$record['status']='new';
-       if(!in_array($record['status'],['new','contacted','qualified','proposal','won','lost'],true))$record['status']='new';
-       $stmt->execute([current_workspace_id(),$record['name'],$record['business']?:null,$record['email']?:null,$record['phone']?:null,$record['source']?:null,$record['status'],$record['estimated_value']!==''?$record['estimated_value']:0,$record['next_follow_up']?:null,$record['notes']?:null]);
-       $inserted++;
-       if($inserted+$skipped>=1000) break;
-      }
-      $pdo->commit();
-      if($inserted>0) log_activity($pdo,'import','lead',null,"Imported {$inserted} leads",['inserted'=>$inserted,'skipped'=>$skipped]);
-      flash("Imported {$inserted} leads".($skipped?", skipped {$skipped} invalid or incomplete rows.":'.'));
-      fclose($handle); header('Location: manage.php?module=leads'); exit;
-     }catch(Throwable $e){$pdo->rollBack();$error='Import failed. Check that your CSV columns and dates are valid.';}
-    }
-    if(is_resource($handle))fclose($handle);
-   }
-  }
- } else {
-  $cols=['workspace_id'];$vals=[current_workspace_id()];
-  foreach($m['fields'] as $field=>$meta){
-   $value=trim((string)($_POST[$field]??''));
-   if($field==='gstin')$value=strtoupper($value);
-   if($field==='state_code' && strtoupper((string)($_POST['country_code']??'IN'))==='IN' && $value!=='' && !preg_match('/^[0-9]{2}$/',$value)){$error='For Indian clients, state code must be the two-digit GST state code.';break;}
-   if($field==='gstin' && $value!=='' && strtoupper((string)($_POST['country_code']??'IN'))==='IN' && (!preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/',$value) || (!empty($_POST['state_code']) && substr($value,0,2)!==trim((string)$_POST['state_code'])))){$error='Enter the recipient GSTIN in the correct 15-character format and matching state code.';break;}
-   if(($meta[2]??false)===true && $value===''){$error=$meta[0].' is required.';break;}
-   if($value==='')continue;
-   if($field==='email' && !filter_var($value,FILTER_VALIDATE_EMAIL)){$error='Enter a valid email address.';break;}
-   if($field==='client_id' || $field==='project_id'){$relatedTable=$field==='client_id'?'clients':'projects';$check=$pdo->prepare("SELECT COUNT(*) FROM {$relatedTable} WHERE id=? AND workspace_id=?");$check->execute([(int)$value,current_workspace_id()]);if((int)$check->fetchColumn()!==1){$error='Choose a valid record from this workspace.';break;}}
-   if(in_array($field,['estimated_value','budget'],true) && (!is_numeric($value)||(float)$value<0)){$error='Enter a valid non-negative amount.';break;}
-   if(in_array($field,['next_follow_up','start_date','due_date'],true) && !valid_date_or_empty($value)){$error='Enter a valid date.';break;}
-   if($meta[1]==='select' && !array_key_exists($value,$meta[2])){$error='Choose a valid '.$meta[0].'.';break;}
-   $cols[]=$field;$vals[]=$value;
-  }
-  if(!$error && $cols){try{$sql='INSERT INTO '.$m['table'].' ('.implode(',',$cols).') VALUES ('.implode(',',array_fill(0,count($cols),'?')).')';$stmt=$pdo->prepare($sql);$stmt->execute($vals);$entityId=(int)$pdo->lastInsertId();log_activity($pdo,'create',rtrim($key,'s'),$entityId,'Created '.$m['title'].' record');flash($m['title'].' record added.');header('Location: manage.php?module='.$key);exit;}catch(Throwable $e){error_log('[FreelanceOS] Record create failed: '.$e->getMessage());$error='Could not save this record. Check the selected related record and entered values, then try again.';}}
- }
-}
-if ($key === 'projects') {
- $stmt=$pdo->prepare("SELECT p.*,c.name AS client_display FROM projects p JOIN clients c ON c.id=p.client_id AND c.workspace_id=p.workspace_id WHERE p.workspace_id=? ORDER BY p.id DESC LIMIT 100");$stmt->execute([current_workspace_id()]);$rows=$stmt->fetchAll();
-} elseif ($key === 'tasks') {
- $stmt=$pdo->prepare("SELECT t.*,p.name AS project_display FROM tasks t JOIN projects p ON p.id=t.project_id AND p.workspace_id=t.workspace_id WHERE t.workspace_id=? ORDER BY t.id DESC LIMIT 100");$stmt->execute([current_workspace_id()]);$rows=$stmt->fetchAll();
-} else {
- $stmt=$pdo->prepare('SELECT * FROM '.$m['table'].' WHERE workspace_id=? ORDER BY id DESC LIMIT 100');$stmt->execute([current_workspace_id()]);$rows=$stmt->fetchAll();
-}
-$clients=[];if($key==='projects'){$stmt=$pdo->prepare('SELECT id,name,company FROM clients WHERE workspace_id=? ORDER BY name');$stmt->execute([current_workspace_id()]);$clients=$stmt->fetchAll();}
-$projects=[];if($key==='tasks'){$stmt=$pdo->prepare('SELECT id,name FROM projects WHERE workspace_id=? ORDER BY name');$stmt->execute([current_workspace_id()]);$projects=$stmt->fetchAll();}
+if($key==='projects'){$s=$pdo->prepare("SELECT p.*,c.name AS client_display FROM projects p JOIN clients c ON c.id=p.client_id AND c.workspace_id=p.workspace_id WHERE p.workspace_id=? ORDER BY p.id DESC LIMIT 100");$s->execute([$workspaceId]);$rows=$s->fetchAll();}
+elseif($key==='tasks'){$s=$pdo->prepare("SELECT t.*,p.name AS project_display FROM tasks t JOIN projects p ON p.id=t.project_id AND p.workspace_id=t.workspace_id WHERE t.workspace_id=? ORDER BY t.id DESC LIMIT 100");$s->execute([$workspaceId]);$rows=$s->fetchAll();}
+else{$s=$pdo->prepare('SELECT * FROM '.$m['table'].' WHERE workspace_id=? ORDER BY id DESC LIMIT 100');$s->execute([$workspaceId]);$rows=$s->fetchAll();}
 $flash=get_flash();
-?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?=e($m['title'])?> · FreelanceOS</title><link rel="stylesheet" href="assets/css/app.css"><script src="assets/js/app.js" defer></script></head><body><div class="layout"><aside class="sidebar"><a class="brand" href="index.php"><span class="brand-mark">F</span><span>FreelanceOS<small>WORKSPACE</small></span></a><nav><a href="index.php">▦ <span>Overview</span></a><?php foreach($modules as $slug=>$item):?><a class="<?=$slug===$key?'active':''?>" href="manage.php?module=<?=$slug?>">◈ <span><?=e($item['title'])?></span></a><?php endforeach;?><a href="quotations.php">▧ <span>Quotations</span></a><a href="invoices.php">▤ <span>Invoices</span></a><a href="expenses.php">₹ <span>Expenses</span></a><a href="reports.php">▥ <span>Reports</span></a><?php if(can('manage_team')):?><a href="team.php">♧ <span>Team</span></a><?php endif;?><?php if(can('manage_workspace')):?><a href="settings.php">⚙ <span>Business settings</span></a><?php endif;?></nav><div class="sidebar-bottom"><div class="user-chip"><span class="avatar"><?=e(strtoupper(substr($_SESSION['user_name'],0,1)))?></span><span><?=e($_SESSION['user_name'])?><small><?=e(ucwords(str_replace('_',' ',current_workspace_role())))?></small></span></div><form method="post" action="logout.php" class="logout-form"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><button class="logout" type="submit">Sign out ↗</button></form></div></aside><main class="main"><header class="topbar"><div><p class="eyebrow"><?=e($_SESSION['workspace_name'] ?? 'WORKSPACE')?> / <?=e(strtoupper($key))?></p><h1><?=e($m['title'])?></h1><p class="muted">Manage and review your <?=strtolower(e($m['title']))?>.</p></div><div class="header-actions"><?php if($key==='leads' && can('create')):?><button class="btn secondary" type="button" data-modal-open="import-leads-modal">⇧ Import leads</button><?php endif;?><?php if(can('create')):?><button class="btn primary" type="button" data-modal-open="add-record-modal">＋ Add <?=e(rtrim($m['title'],'s'))?></button><?php endif;?></div></header><?php if($flash):?><div class="alert"><?=e($flash['message'])?></div><?php endif;?><?php if($error):?><div class="alert error"><?=e($error)?></div><?php endif;?>
-
-<section class="panel"><div class="panel-head"><div><h2><?=e($m['title'])?> register</h2><p class="muted">Showing up to 100 newest records. Search filters this current view.</p></div><span class="record-count" id="visible-record-count"><?=count($rows)?> records</span></div><div class="register-toolbar"><div class="field"><label for="record-search">Search <?=e(strtolower($m['title']))?></label><input id="record-search" type="search" placeholder="Search names, contact details, status…" autocomplete="off"></div><span class="register-result-count" id="record-search-status" aria-live="polite"><?=count($rows)?> records shown</span></div><div class="table-wrap"><table id="records-table"><thead><tr><?php foreach($m['fields'] as $col=>$meta):?><th><?=e($meta[0])?></th><?php endforeach;?></tr></thead><tbody><?php foreach($rows as $row):?><tr data-record-row><?php foreach(array_keys($m['fields']) as $col):?><td><?php if($col==='status'):?><span class="pill"><?=e(ucwords(str_replace('_',' ',(string)($row[$col]??''))))?></span><?php elseif($col==='client_id'):?><?=e($row['client_display']??'—')?><?php elseif($col==='project_id'):?><?=e($row['project_display']??'—')?><?php else:?><?=e($row[$col]??'—')?><?php endif;?></td><?php endforeach;?></tr><?php endforeach;?><?php if(!$rows):?><tr><td colspan="<?=count($m['fields'])?>"><div class="empty compact"><b>No <?=e(strtolower($m['title']))?> yet</b><p>Use Add <?=e(rtrim($m['title'],'s'))?><?= $key==='leads' ? ' or import a CSV' : '' ?> to get started.</p></div></td></tr><?php endif;?></tbody></table><div class="empty compact" id="record-search-empty" hidden><b>No matching records</b><p>Try another search term or clear the search.</p></div></div></section>
-<?php
-$singular=['leads'=>'Lead','clients'=>'Client','projects'=>'Project','tasks'=>'Task'][$key]??'Record';
+$singular=['leads'=>'Lead','clients'=>'Client','projects'=>'Project','tasks'=>'Task'][$key];
+function render_module_field(string $field,array $meta,array $clients,array $projects,string $prefix=''): void {
+    $name=$prefix.$field;$required=($meta[2]??false)===true;
+    echo '<div class="field '.($meta[1]==='textarea'?'wide':'').'"><label for="'.e($name).'">'.e($meta[0]).($required?' *':'').'</label>';
+    if($meta[1]==='select'){echo '<select id="'.e($name).'" name="'.e($field).'" '.($required?'required':'').'><option value="">Choose…</option>';foreach($meta[2] as $v=>$label)echo '<option value="'.e($v).'">'.e($label).'</option>';echo '</select>';}
+    elseif($meta[1]==='clients'||$meta[1]==='projects'){$options=$meta[1]==='clients'?$clients:$projects;echo '<select id="'.e($name).'" name="'.e($field).'" '.($required?'required':'').'><option value="">Choose…</option>';foreach($options as $o)echo '<option value="'.(int)$o['id'].'">'.e($o['name'].(!empty($o['company'])?' · '.$o['company']:'')).'</option>';echo '</select>';}
+    elseif($meta[1]==='textarea')echo '<textarea id="'.e($name).'" name="'.e($field).'" rows="3"></textarea>';
+    else echo '<input id="'.e($name).'" type="'.e($meta[1]).'" name="'.e($field).'" '.($meta[1]==='number'?'min="0" step="0.01"':'').' '.($required?'required':'').'>';
+    echo '</div>';
+}
 ?>
-<?php if(can('create')): ?><div class="modal-backdrop" id="add-record-modal" aria-hidden="true"><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="add-record-title"><div class="modal-head"><div><h2 id="add-record-title">Add <?=e(strtolower($singular))?></h2><p class="muted">Enter the details below. Required fields are marked.</p></div><button class="icon-button" type="button" data-modal-close aria-label="Close">×</button></div><form method="post" class="form-grid"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="create"><?php foreach($m['fields'] as $field=>$meta):?><div class="field <?=$meta[1]==='textarea'?'wide':''?>"><label><?=e($meta[0])?><?=($meta[2]??false)===true?' *':''?></label><?php if($meta[1]==='select'):?><select name="<?=e($field)?>"><?php foreach($meta[2] as $v=>$label):?><option value="<?=e($v)?>"><?=e($label)?></option><?php endforeach;?></select><?php elseif($meta[1]==='clients'||$meta[1]==='projects'):$options=$meta[1]==='clients'?$clients:$projects;?><select name="<?=e($field)?>" required><option value="">Choose…</option><?php foreach($options as $o):?><option value="<?=$o['id']?>"><?=e($o['name'].(isset($o['company'])&&$o['company']?' · '.$o['company']:''))?></option><?php endforeach;?></select><?php elseif($meta[1]==='textarea'):?><textarea name="<?=e($field)?>" rows="3"></textarea><?php else:?><input type="<?=e($meta[1])?>" name="<?=e($field)?>" <?=$meta[1]==='number'?'min="0" step="0.01"':''?> <?=($meta[2]??false)===true?'required':''?>><?php endif;?></div><?php endforeach;?><div class="modal-actions wide"><button class="btn secondary" type="button" data-modal-close>Cancel</button><button class="btn primary" type="submit">Save <?=e(strtolower($singular))?></button></div></form></section></div><?php endif; ?>
-<?php if($key==='leads' && can('create')):?><div class="modal-backdrop" id="import-leads-modal" aria-hidden="true"><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="import-leads-title"><div class="modal-head"><div><h2 id="import-leads-title">Import leads from CSV</h2><p class="muted">Upload a CSV file containing your lead list.</p></div><button class="icon-button" type="button" data-modal-close aria-label="Close">×</button></div><div class="import-help"><strong>CSV column format</strong><code>name,business,email,phone,source,status,estimated_value,next_follow_up,notes</code><p>Required: <b>name</b>. Status values: new, contacted, qualified, proposal, won, lost. Maximum 2 MB and 1,000 rows per import.</p><a href="assets/sample-leads.csv" download>Download sample CSV</a></div><form method="post" enctype="multipart/form-data" class="import-form"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="import"><label class="upload-zone"><span>⇧</span><b>Choose a CSV file</b><small>CSV only · up to 2 MB</small><input type="file" name="leads_csv" accept=".csv,text/csv" required></label><div class="modal-actions"><button class="btn secondary" type="button" data-modal-close>Cancel</button><button class="btn primary" type="submit">Import leads</button></div></form></section></div><?php endif;?></main></div><script>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?=e($m['title'])?> · FreelanceOS</title><link rel="stylesheet" href="assets/css/app.css"><script src="assets/js/app.js" defer></script></head><body><div class="layout"><aside class="sidebar"><a class="brand" href="index.php"><span class="brand-mark">F</span><span>FreelanceOS<small>WORKSPACE</small></span></a><nav><a href="index.php">▦ <span>Overview</span></a><?php foreach($modules as $slug=>$item):?><a class="<?=$slug===$key?'active':''?>" href="manage.php?module=<?=$slug?>">◈ <span><?=e($item['title'])?></span></a><?php endforeach;?><a href="quotations.php">▧ <span>Quotations</span></a><a href="invoices.php">▤ <span>Invoices</span></a><a href="expenses.php">₹ <span>Expenses</span></a><a href="reports.php">▥ <span>Reports</span></a><?php if(can('manage_team')):?><a href="team.php">♧ <span>Team</span></a><?php endif;?><?php if(can('manage_workspace')):?><a href="settings.php">⚙ <span>Business settings</span></a><?php endif;?></nav><div class="sidebar-bottom"><div class="user-chip"><span class="avatar"><?=e(strtoupper(substr($_SESSION['user_name'],0,1)))?></span><span><?=e($_SESSION['user_name'])?><small><?=e(ucwords(str_replace('_',' ',current_workspace_role())))?></small></span></div><form method="post" action="logout.php" class="logout-form"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><button class="logout" type="submit">Sign out ↗</button></form></div></aside>
+<main class="main"><header class="topbar"><div><p class="eyebrow"><?=e($_SESSION['workspace_name']??'WORKSPACE')?> / <?=e(strtoupper($key))?></p><h1><?=e($m['title'])?></h1><p class="muted">Manage and review your <?=e(strtolower($m['title']))?>.</p></div><div class="header-actions"><?php if($key==='leads'&&can('create')):?><button class="btn secondary" type="button" data-modal-open="import-leads-modal">⇧ Import leads</button><?php endif;?><?php if(can('create')):?><button class="btn primary" type="button" data-modal-open="add-record-modal">＋ Add <?=e(strtolower($singular))?></button><?php endif;?></div></header>
+<?php if($flash):?><div class="alert"><?=e($flash['message'])?></div><?php endif;?><?php if($error):?><div class="alert error"><?=e($error)?></div><?php endif;?>
+<section class="panel"><div class="panel-head"><div><h2><?=e($m['title'])?> register</h2><p class="muted">Showing up to 100 newest records. Use Actions to edit, delete or convert.</p></div><span class="record-count" id="visible-record-count"><?=count($rows)?> records</span></div><div class="register-toolbar"><div class="field"><label for="record-search">Search <?=e(strtolower($m['title']))?></label><input id="record-search" type="search" placeholder="Search names, contact details, status…" autocomplete="off"></div><span class="register-result-count" id="record-search-status" aria-live="polite"><?=count($rows)?> records shown</span></div><div class="table-wrap"><table id="records-table"><thead><tr><?php foreach($m['fields'] as $meta):?><th><?=e($meta[0])?></th><?php endforeach;?><th>Actions</th></tr></thead><tbody>
+<?php foreach($rows as $row):?><tr data-record-row><?php foreach(array_keys($m['fields']) as $col):?><td><?php if($col==='status'):?><span class="pill"><?=e(ucwords(str_replace('_',' ',(string)($row[$col]??''))))?></span><?php elseif($col==='client_id'):?><?=e($row['client_display']??'—')?><?php elseif($col==='project_id'):?><?=e($row['project_display']??'—')?><?php else:?><?=e(($row[$col]??'')!==''?$row[$col]:'—')?><?php endif;?></td><?php endforeach;?>
+<td><div class="row-actions"><?php if(can('update')):?><button class="btn secondary small" type="button" data-edit-record data-record="<?=e(json_encode($row,JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP|JSON_HEX_TAG))?>">Edit</button><?php endif;?><?php if($key==='leads'&&can('create')):?><?php if(!empty($row['converted_client_id'])):?><span class="pill">Converted</span><?php else:?><form method="post" data-confirm="Convert this lead into a new client? The lead will remain in the register and be marked Won."><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="convert"><input type="hidden" name="id" value="<?=(int)$row['id']?>"><button class="btn secondary small" type="submit">Convert to client</button></form><?php endif;?><?php endif;?><?php if(can('delete')):?><form method="post" data-confirm="Permanently delete this <?=e(strtolower($singular))?>? This cannot be undone."><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=(int)$row['id']?>"><button class="btn danger small" type="submit">Delete</button></form><?php endif;?></div></td></tr><?php endforeach;?>
+<?php if(!$rows):?><tr><td colspan="<?=count($m['fields'])+1?>"><div class="empty compact"><b>No <?=e(strtolower($m['title']))?> yet</b><p>Use Add <?=e(strtolower($singular))?><?= $key==='leads'?' or import a CSV':'' ?> to get started.</p></div></td></tr><?php endif;?></tbody></table><div class="empty compact" id="record-search-empty" hidden><b>No matching records</b><p>Try another search term or clear the search.</p></div></div></section>
+<?php if(can('create')):?><div class="modal-backdrop" id="add-record-modal" aria-hidden="true"><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="add-record-title"><div class="modal-head"><div><h2 id="add-record-title">Add <?=e(strtolower($singular))?></h2><p class="muted">Enter the details below. Required fields are marked.</p></div><button class="icon-button" type="button" data-modal-close aria-label="Close">×</button></div><form method="post" class="form-grid"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="create"><?php foreach($m['fields'] as $field=>$meta)render_module_field($field,$meta,$clients,$projects);?><div class="modal-actions wide"><button class="btn secondary" type="button" data-modal-close>Cancel</button><button class="btn primary" type="submit">Save <?=e(strtolower($singular))?></button></div></form></section></div><?php endif;?>
+<?php if(can('update')):?><div class="modal-backdrop" id="edit-record-modal" aria-hidden="true"><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="edit-record-title"><div class="modal-head"><div><h2 id="edit-record-title">Edit <?=e(strtolower($singular))?></h2><p class="muted">Update the selected record.</p></div><button class="icon-button" type="button" data-modal-close aria-label="Close">×</button></div><form method="post" class="form-grid" id="edit-record-form"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="update"><input type="hidden" name="id" id="edit-record-id"><?php foreach($m['fields'] as $field=>$meta)render_module_field($field,$meta,$clients,$projects,'edit_');?><div class="modal-actions wide"><button class="btn secondary" type="button" data-modal-close>Cancel</button><button class="btn primary" type="submit">Save changes</button></div></form></section></div><?php endif;?>
+<?php if($key==='leads'&&can('create')):?><div class="modal-backdrop" id="import-leads-modal" aria-hidden="true"><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="import-leads-title"><div class="modal-head"><div><h2 id="import-leads-title">Import leads from CSV</h2><p class="muted">Upload a CSV file containing your lead list.</p></div><button class="icon-button" type="button" data-modal-close aria-label="Close">×</button></div><div class="import-help"><strong>CSV column format</strong><code>name,business,email,phone,source,status,estimated_value,next_follow_up,notes</code><p>Required: <b>name</b>. Status values: new, contacted, qualified, proposal, won, lost. Maximum 2 MB and 1,000 rows per import.</p><a href="assets/sample-leads.csv" download>Download sample CSV</a></div><form method="post" enctype="multipart/form-data" class="import-form"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="import"><label class="upload-zone"><span>⇧</span><b>Choose a CSV file</b><small>CSV only · up to 2 MB</small><input type="file" name="leads_csv" accept=".csv,text/csv" required></label><div class="modal-actions"><button class="btn secondary" type="button" data-modal-close>Cancel</button><button class="btn primary" type="submit">Import leads</button></div></form></section></div><?php endif;?>
+</main></div><script>
 document.addEventListener('DOMContentLoaded',function(){
- const input=document.getElementById('record-search');
- const table=document.getElementById('records-table');
- if(!input||!table)return;
- const rows=Array.from(table.querySelectorAll('tbody tr[data-record-row]'));
- const count=document.getElementById('visible-record-count');
- const status=document.getElementById('record-search-status');
- const empty=document.getElementById('record-search-empty');
- function filterRows(){
-  const query=input.value.trim().toLocaleLowerCase();
-  let visible=0;
-  rows.forEach(row=>{const match=!query||row.textContent.toLocaleLowerCase().includes(query);row.hidden=!match;if(match)visible++;});
-  if(count)count.textContent=visible+' of '+rows.length+' records';
-  if(status)status.textContent=visible+' records shown';
-  if(empty)empty.hidden=visible!==0||rows.length===0;
- }
- input.addEventListener('input',filterRows);
+ const input=document.getElementById('record-search'),table=document.getElementById('records-table');
+ if(input&&table){const rows=Array.from(table.querySelectorAll('tbody tr[data-record-row]'));const count=document.getElementById('visible-record-count'),status=document.getElementById('record-search-status'),empty=document.getElementById('record-search-empty');function filterRows(){const query=input.value.trim().toLocaleLowerCase();let visible=0;rows.forEach(row=>{const match=!query||row.textContent.toLocaleLowerCase().includes(query);row.hidden=!match;if(match)visible++;});if(count)count.textContent=visible+' of '+rows.length+' records';if(status)status.textContent=visible+' records shown';if(empty)empty.hidden=visible!==0||rows.length===0;}input.addEventListener('input',filterRows);}
+ const form=document.getElementById('edit-record-form');
+ document.querySelectorAll('[data-edit-record]').forEach(button=>button.addEventListener('click',function(){if(!form)return;let record;try{record=JSON.parse(this.dataset.record||'{}')}catch(e){return;}form.elements.namedItem('id').value=record.id||'';form.querySelectorAll('[name]').forEach(control=>{if(control.name==='_csrf'||control.name==='action'||control.name==='id')return;const field=control.name;if(Object.prototype.hasOwnProperty.call(record,field))control.value=record[field]??'';});const modal=document.getElementById('edit-record-modal');if(modal){modal.classList.add('is-open');modal.setAttribute('aria-hidden','false');document.body.classList.add('modal-open');}}));
 });
 </script></body></html>
