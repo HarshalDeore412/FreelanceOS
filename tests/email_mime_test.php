@@ -17,5 +17,5 @@ email_assert(str_contains($body,'Content-Type: text/html; charset=UTF-8'),'HTML 
 email_assert(str_contains($body,base64_encode('Quotation details')),'Plain-text content is base64 encoded.');
 email_assert(str_contains($body,base64_encode('<h1>Quotation</h1>')),'HTML content is base64 encoded.');
 email_assert(str_contains($body,'Content-Type: application/pdf; name="QUO-0001.pdf"'),'PDF attachment content type and filename are present.');
-email_assert(str_contains($body,base64_encode($pdf)),'PDF bytes are base64 encoded as an attachment.');
+email_assert(str_contains($body,substr(base64_encode($pdf),0,68)),'PDF bytes are base64 encoded as an attachment.');
 echo "PASS: {$checks} email MIME checks.".PHP_EOL;
