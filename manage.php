@@ -79,6 +79,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         }
     }elseif($action==='convert' && $key==='leads'){
         require_permission('create');
+        require_permission('update');
         $leadId=(int)($_POST['id']??0);
         try{
             $pdo->beginTransaction();
@@ -109,9 +110,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
                 if(!$s->fetch())throw new RuntimeException('Record not found in this workspace.');
                 $dependencies=[];
                 if($key==='clients'){
-                    foreach(['projects'=>'projects','invoices'=>'invoices'] as $table=>$label){$q=$pdo->prepare("SELECT COUNT(*) FROM {$table} WHERE client_id=? AND workspace_id=?");$q->execute([$id,$workspaceId]);if((int)$q->fetchColumn()>0)$dependencies[]=$label;}
+                    foreach(['projects'=>'projects','quotations'=>'quotations','invoices'=>'invoices'] as $table=>$label){$q=$pdo->prepare("SELECT COUNT(*) FROM {$table} WHERE client_id=? AND workspace_id=?");$q->execute([$id,$workspaceId]);if((int)$q->fetchColumn()>0)$dependencies[]=$label;}
                 }elseif($key==='projects'){
-                    foreach(['tasks'=>'tasks','invoices'=>'invoices','expenses'=>'expenses'] as $table=>$label){$q=$pdo->prepare("SELECT COUNT(*) FROM {$table} WHERE project_id=? AND workspace_id=?");$q->execute([$id,$workspaceId]);if((int)$q->fetchColumn()>0)$dependencies[]=$label;}
+                    foreach(['tasks'=>'tasks','quotations'=>'quotations','invoices'=>'invoices','expenses'=>'expenses'] as $table=>$label){$q=$pdo->prepare("SELECT COUNT(*) FROM {$table} WHERE project_id=? AND workspace_id=?");$q->execute([$id,$workspaceId]);if((int)$q->fetchColumn()>0)$dependencies[]=$label;}
                 }
                 if($dependencies)throw new RuntimeException('Cannot delete this record because it is linked to '.implode(', ',$dependencies).'. Remove or reassign those records first.');
                 $s=$pdo->prepare('DELETE FROM '.$m['table'].' WHERE id=? AND workspace_id=?');$s->execute([$id,$workspaceId]);
