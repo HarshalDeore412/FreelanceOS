@@ -53,11 +53,12 @@ function email_smtp_command($socket, string $command, array $accepted): string {
 }
 function email_build_mime(string $fromName, string $fromEmail, ?string $replyTo, string $toEmail, string $subject, string $html, string $text): array {
     $boundary = '=_FreelanceOS_' . bin2hex(random_bytes(18));
+    $messageDomain = substr(strrchr($fromEmail, '@') ?: '@localhost', 1);
     $headers = [
         'MIME-Version: 1.0',
         'From: ' . email_encode_header($fromName) . ' <' . $fromEmail . '>',
         'Date: ' . date(DATE_RFC2822),
-        'Message-ID: <' . bin2hex(random_bytes(16)) . '@' . (parse_url('https://' . ($_SERVER['HTTP_HOST'] ?? 'localhost'), PHP_URL_HOST) ?: 'localhost') . '>',
+        'Message-ID: <' . bin2hex(random_bytes(16)) . '@' . $messageDomain . '>',
         'Content-Type: multipart/alternative; boundary="' . $boundary . '"',
     ];
     if ($replyTo) $headers[] = 'Reply-To: ' . $replyTo;
