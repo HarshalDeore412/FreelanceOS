@@ -17,6 +17,7 @@ if($type==='lead'&&$id){
  $table=$type==='quotation'?'quotations':'invoices';$number=$type==='quotation'?'quotation_number':'invoice_no';
  $s=$pdo->prepare("SELECT d.*,c.name AS client_name,c.email AS client_email FROM {$table} d JOIN clients c ON c.id=d.client_id AND c.workspace_id=d.workspace_id WHERE d.id=? AND d.workspace_id=?");$s->execute([$id,$workspaceId]);$record=$s->fetch();
  if(!$record){http_response_code(404);exit(ucfirst($type).' not found in this workspace.');}
+ if(($type==='invoice'&&$record['status']==='cancelled')||($type==='quotation'&&in_array($record['status'],['cancelled','rejected'],true))){http_response_code(409);exit('Cancelled or rejected documents cannot be emailed.');}
  $recipient=(string)($record['client_email']??'');$recipientName=(string)$record['client_name'];$contextName=(string)$record[$number];
  $itemTable=$type==='quotation'?'quotation_items':'invoice_items';$foreign=$type.'_id';
  $s=$pdo->prepare("SELECT description,quantity,unit,unit_price,discount_amount,tax_amount,line_total FROM {$itemTable} WHERE {$foreign}=? ORDER BY sort_order,id");$s->execute([$id]);$items=$s->fetchAll();
@@ -40,7 +41,7 @@ if(!$template){
  $templateStmt->execute([$workspaceId,$templateKey]);$template=$templateStmt->fetch();
 }
 $defaultSubject=(string)($template['subject']??'Message from FreelanceOS');
-$defaultBody=$type==='lead'?'I came across your business and wanted to reach out. I build websites for businesses and thought a clear, professional website could help customers learn about your services and contact you. If this is something you are considering, I would be happy to share a few ideas.':($type==='quotation'?'Please review the quotation details and let me know if you have any questions.':($type==='invoice'?'Please review the invoice details. If you have already made the payment, you can disregard this reminder.':''));
+$defaultBody=$type==='lead'?'Hello, I’m Harshal Deore, an independent freelance website developer. I came across your business and wanted to reach out. A clear, professional website can help customers understand your services and contact you. If you are considering a website, I would be happy to share a few ideas.\n\nPortfolio: https://harshaldeore412.github.io/PortFolio-website/\n\nIf you prefer not to receive further emails, reply and let me know.':($type==='quotation'?'Please review the quotation details and let me know if you have any questions.':($type==='invoice'?'Please review the invoice details. If you have already made the payment, you can disregard this reminder.':''));
 if($_SERVER['REQUEST_METHOD']==='POST'){
  verify_csrf();require_permission('create');
  $to=strtolower(trim((string)($_POST['recipient_email']??$recipient)));$toName=trim((string)($_POST['recipient_name']??$recipientName));
