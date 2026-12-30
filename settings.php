@@ -109,7 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $extensions = ['image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp'];
             if (!$imageInfo || !isset($extensions[$mime]) || (int)$imageInfo[0] > 3000 || (int)$imageInfo[1] > 3000) $error = 'Use a valid PNG, JPG or WebP image up to 3000 × 3000 pixels.';
             else {
-                $directory = dirname(__DIR__) . '/uploads/business-logos';
+                $directory = __DIR__ . '/uploads/business-logos';
                 if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) $error = 'Could not prepare secure logo storage.';
                 else {
                     $filename = bin2hex(random_bytes(16)) . '.' . $extensions[$mime];
@@ -143,7 +143,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['workspace_name'] = $data['workspace_name'];
             $workspaceName = $data['workspace_name'];
             if ($oldLogoPath !== '' && $oldLogoPath !== $logoPath && preg_match('#^uploads/business-logos/[a-f0-9]{32}\\.(?:png|jpe?g|webp)$#i', $oldLogoPath)) {
-                $oldAbsolute = dirname(__DIR__) . '/' . $oldLogoPath;
+                $oldAbsolute = __DIR__ . '/' . $oldLogoPath;
                 if (is_file($oldAbsolute)) @unlink($oldAbsolute);
             }
             flash('Business and billing settings saved.');
