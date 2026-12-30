@@ -5,7 +5,7 @@ USE freelanceos;
 CREATE TABLE workspace_email_settings (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     workspace_id INT UNSIGNED NOT NULL,
-    transport ENUM('mail','smtp') NOT NULL DEFAULT 'mail',
+    transport ENUM('mail','smtp') NOT NULL DEFAULT 'smtp',
     from_name VARCHAR(160) NOT NULL,
     from_email VARCHAR(190) NOT NULL,
     reply_to VARCHAR(190) DEFAULT NULL,
