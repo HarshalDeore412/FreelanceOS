@@ -4,6 +4,20 @@ require_login();
 
 $workspaceId = current_workspace_id();
 
+// Current calendar reporting period.
+$period=(string)($_GET['period']??'monthly');
+if(!in_array($period,['monthly','quarterly','yearly'],true))$period='monthly';
+$today=new DateTimeImmutable('today');
+if($period==='quarterly'){
+ $qm=(int)(floor(((int)$today->format('n')-1)/3)*3+1);
+ $periodStart=$today->setDate((int)$today->format('Y'),$qm,1);
+ $periodEnd=$periodStart->modify('+3 months')->modify('-1 day');
+ $periodLabel='Q'.(int)ceil((int)$today->format('n')/3).' '.$today->format('Y');
+}elseif($period==='yearly'){
+ $periodStart=$today->setDate((int)$today->format('Y'),1,1);$periodEnd=$today->setDate((int)$today->format('Y'),12,31);$periodLabel=$today->format('Y');
+}else{$periodStart=$today->modify('first day of this month');$periodEnd=$today->modify('last day of this month');$periodLabel=$today->format('F Y');}
+$periodFrom=$periodStart->format('Y-m-d');$periodTo=$periodEnd->format('Y-m-d');
+
 $statsStmt = $pdo->prepare("SELECT
     (SELECT COUNT(*) FROM leads WHERE workspace_id = ? AND status NOT IN ('won','lost')) AS leads,
     (SELECT COUNT(*) FROM clients WHERE workspace_id = ?) AS clients,
@@ -12,51 +26,20 @@ $statsStmt = $pdo->prepare("SELECT
 $statsStmt->execute(array_fill(0, 4, $workspaceId));
 $stats = $statsStmt->fetch();
 
-// Keep financial summaries separated by invoice currency.
-$financeStmt = $pdo->prepare("SELECT
-    i.currency,
-    SUM(CASE WHEN i.status NOT IN ('draft','cancelled') THEN i.grand_total ELSE 0 END) AS invoiced,
-    SUM(COALESCE(p.paid, 0)) AS received
-FROM invoices i
-LEFT JOIN (
-    SELECT workspace_id, invoice_id, SUM(amount) AS paid
-    FROM payments
-    GROUP BY workspace_id, invoice_id
-) p ON p.workspace_id = i.workspace_id AND p.invoice_id = i.id
-WHERE i.workspace_id = ?
-GROUP BY i.currency
-ORDER BY i.currency");
-$financeStmt->execute([$workspaceId]);
-$financeRows = $financeStmt->fetchAll();
-
-foreach ($financeRows as &$financeRow) {
-    $financeRow['outstanding'] = max(0, (float)$financeRow['invoiced'] - (float)$financeRow['received']);
-}
-unset($financeRow);
-
-// Expense overview: paid and unpaid spending for the current calendar month.
-// Keep amounts grouped by currency; never add unlike currencies together.
-$monthStart = date('Y-m-01');
-$nextMonthStart = date('Y-m-01', strtotime('+1 month'));
-$expenseSummaryStmt = $pdo->prepare("SELECT currency,
-    SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END) AS paid,
-    SUM(CASE WHEN status = 'unpaid' THEN amount ELSE 0 END) AS unpaid,
-    COUNT(*) AS records
-FROM expenses
-WHERE workspace_id = ? AND status IN ('paid','unpaid')
-  AND spent_on >= ? AND spent_on < ?
-GROUP BY currency ORDER BY currency");
-$expenseSummaryStmt->execute([$workspaceId, $monthStart, $nextMonthStart]);
-$expenseSummary = $expenseSummaryStmt->fetchAll();
-
-$recentExpensesStmt = $pdo->prepare("SELECT e.id, e.title, e.vendor, e.amount, e.currency,
-    e.spent_on, e.category, e.status, p.name AS project_name
-FROM expenses e
-LEFT JOIN projects p ON p.id = e.project_id AND p.workspace_id = e.workspace_id
-WHERE e.workspace_id = ? AND e.status <> 'cancelled'
-ORDER BY e.spent_on DESC, e.id DESC LIMIT 5");
-$recentExpensesStmt->execute([$workspaceId]);
-$recentExpenses = $recentExpensesStmt->fetchAll();
+// Period-based finance summaries. Different currencies are never combined.
+$invoiceStmt=$pdo->prepare("SELECT currency,SUM(grand_total) AS invoiced FROM invoices WHERE workspace_id=? AND issue_date BETWEEN ? AND ? AND status NOT IN ('draft','cancelled') GROUP BY currency");
+$invoiceStmt->execute([$workspaceId,$periodFrom,$periodTo]);$invoiceRows=$invoiceStmt->fetchAll();
+$paymentStmt=$pdo->prepare("SELECT i.currency,SUM(p.amount) AS received FROM payments p INNER JOIN invoices i ON i.id=p.invoice_id AND i.workspace_id=p.workspace_id WHERE p.workspace_id=? AND p.paid_on BETWEEN ? AND ? AND i.status<>'cancelled' GROUP BY i.currency");
+$paymentStmt->execute([$workspaceId,$periodFrom,$periodTo]);$paymentRows=$paymentStmt->fetchAll();
+$expenseStmt=$pdo->prepare("SELECT currency,SUM(CASE WHEN status='paid' THEN amount ELSE 0 END) AS paid_expenses,SUM(CASE WHEN status='unpaid' THEN amount ELSE 0 END) AS unpaid_expenses FROM expenses WHERE workspace_id=? AND spent_on BETWEEN ? AND ? AND status<>'cancelled' GROUP BY currency");
+$expenseStmt->execute([$workspaceId,$periodFrom,$periodTo]);$expenseRows=$expenseStmt->fetchAll();
+$balanceStmt=$pdo->prepare("SELECT i.currency,SUM(GREATEST(i.grand_total-COALESCE(p.paid,0),0)) AS outstanding FROM invoices i LEFT JOIN (SELECT workspace_id,invoice_id,SUM(amount) AS paid FROM payments WHERE paid_on<=? GROUP BY workspace_id,invoice_id) p ON p.workspace_id=i.workspace_id AND p.invoice_id=i.id WHERE i.workspace_id=? AND i.issue_date<=? AND i.status NOT IN ('draft','cancelled') GROUP BY i.currency");
+$balanceStmt->execute([$periodTo,$workspaceId,$periodTo]);$balanceRows=$balanceStmt->fetchAll();
+$financeMap=[];
+foreach([$invoiceRows,$paymentRows,$expenseRows,$balanceRows] as $rows){foreach($rows as $row){$cur=$row['currency'];if(!isset($financeMap[$cur]))$financeMap[$cur]=['currency'=>$cur,'invoiced'=>0.0,'received'=>0.0,'paid_expenses'=>0.0,'unpaid_expenses'=>0.0,'outstanding'=>0.0];foreach(['invoiced','received','paid_expenses','unpaid_expenses','outstanding'] as $f)if(isset($row[$f]))$financeMap[$cur][$f]=(float)$row[$f];}}
+ksort($financeMap);$financeRows=array_values($financeMap);
+$currencyStmt=$pdo->prepare('SELECT default_currency FROM business_profiles WHERE workspace_id=? LIMIT 1');$currencyStmt->execute([$workspaceId]);$defaultCurrency=(string)($currencyStmt->fetchColumn()?:'INR');
+$pipelineStmt=$pdo->prepare("SELECT COUNT(*) AS lead_count,COALESCE(SUM(estimated_value),0) AS projected_value FROM leads WHERE workspace_id=? AND status NOT IN ('won','lost')");$pipelineStmt->execute([$workspaceId]);$pipeline=$pipelineStmt->fetch();
 
 $formatDashboardMoney = static function ($amount, $currency) {
     $symbols = ['INR' => '₹', 'USD' => '$', 'GBP' => '£', 'EUR' => '€', 'AUD' => 'A$'];
@@ -130,7 +113,7 @@ $flash = get_flash();
             <h1>Good day, <?= e(explode(' ', $_SESSION['user_name'])[0]) ?>.</h1>
             <p class="muted">Here's what's happening with your business.</p>
         </div>
-        <a class="btn primary" href="#quick-actions">＋ Quick add</a>
+
     </header>
 
     <?php if ($flash): ?>
@@ -144,77 +127,25 @@ $flash = get_flash();
         <article class="stat-card"><span>Open tasks</span><strong><?= (int)$stats['tasks'] ?></strong><small>Still to be completed</small></article>
     </section>
 
-    <section class="finance-grid" id="billing">
-        <article class="panel finance-panel">
-            <div class="finance-copy">
-                <p class="eyebrow">TOTAL RECEIVED</p>
-                <?php if (!$financeRows): ?>
-                    <h2>—</h2><span class="muted">No invoice payments recorded</span>
-                <?php else: ?>
-                    <div class="finance-currency-list">
-                        <?php foreach ($financeRows as $fr): ?>
-                            <div><strong><?= e($formatDashboardMoney($fr['received'], $fr['currency'])) ?></strong><small><?= e($fr['currency']) ?></small></div>
-                        <?php endforeach; ?>
-                    </div>
-                    <span class="muted">Payments recorded, grouped by currency</span>
-                <?php endif; ?>
-            </div>
-            <div class="finance-icon">↗</div>
-        </article>
-        <article class="panel finance-panel">
-            <div class="finance-copy">
-                <p class="eyebrow">OUTSTANDING</p>
-                <?php if (!$financeRows): ?>
-                    <h2>—</h2><span class="muted">No outstanding invoices</span>
-                <?php else: ?>
-                    <div class="finance-currency-list">
-                        <?php foreach ($financeRows as $fr): ?>
-                            <div><strong><?= e($formatDashboardMoney($fr['outstanding'], $fr['currency'])) ?></strong><small><?= e($fr['currency']) ?></small></div>
-                        <?php endforeach; ?>
-                    </div>
-                    <span class="muted">Issued invoice balance, grouped by currency</span>
-                <?php endif; ?>
-            </div>
-            <div class="finance-icon amber">₹</div>
-        </article>
+    <section class="panel dashboard-period-panel">
+        <div class="panel-head"><div><h2>Business performance</h2><p class="muted">Choose a monthly, quarterly or yearly view.</p></div></div>
+        <form method="get" class="dashboard-period-form"><label class="field"><span>Reporting period</span><select name="period" onchange="this.form.submit()"><option value="monthly" <?=$period==='monthly'?'selected':''?>>Monthly</option><option value="quarterly" <?=$period==='quarterly'?'selected':''?>>Quarterly</option><option value="yearly" <?=$period==='yearly'?'selected':''?>>Yearly</option></select></label><span class="muted"><?=e($periodLabel)?> · <?=e($periodFrom)?> to <?=e($periodTo)?></span></form>
     </section>
+    <section class="stats-grid business-finance-stats" id="billing">
+        <article class="stat-card"><span>Invoiced</span><?php if(!$financeRows):?><strong>—</strong><?php else:foreach($financeRows as $fr):?><strong><?=e($formatDashboardMoney($fr['invoiced'],$fr['currency']))?></strong><?php endforeach;endif;?><small>Issued in selected period</small></article>
+        <article class="stat-card"><span>Received</span><?php if(!$financeRows):?><strong>—</strong><?php else:foreach($financeRows as $fr):?><strong><?=e($formatDashboardMoney($fr['received'],$fr['currency']))?></strong><?php endforeach;endif;?><small>Payments collected</small></article>
+        <article class="stat-card"><span>Paid expenses</span><?php if(!$financeRows):?><strong>—</strong><?php else:foreach($financeRows as $fr):?><strong><?=e($formatDashboardMoney($fr['paid_expenses'],$fr['currency']))?></strong><?php endforeach;endif;?><small>Business costs paid</small></article>
+        <article class="stat-card"><span>Net cash movement</span><?php if(!$financeRows):?><strong>—</strong><?php else:foreach($financeRows as $fr):?><strong><?=e($formatDashboardMoney($fr['received']-$fr['paid_expenses'],$fr['currency']))?></strong><?php endforeach;endif;?><small>Received minus paid expenses</small></article>
+        <article class="stat-card"><span>Outstanding invoices</span><?php if(!$financeRows):?><strong>—</strong><?php else:foreach($financeRows as $fr):?><strong><?=e($formatDashboardMoney($fr['outstanding'],$fr['currency']))?></strong><?php endforeach;endif;?><small>Balance at period end</small></article>
+        <article class="stat-card"><span>Unpaid expenses</span><?php if(!$financeRows):?><strong>—</strong><?php else:foreach($financeRows as $fr):?><strong><?=e($formatDashboardMoney($fr['unpaid_expenses'],$fr['currency']))?></strong><?php endforeach;endif;?><small>Expenses still due</small></article>
+    </section>
+    <section class="panel projected-business-panel"><div class="panel-head"><div><h2>Projected business</h2><p class="muted">Estimated value of all active lead opportunities.</p></div><a href="manage.php?module=leads">Review leads</a></div><div class="projected-business-value"><strong><?=e($formatDashboardMoney($pipeline['projected_value']??0,$defaultCurrency))?></strong><span class="muted"><?= (int)($pipeline['lead_count']??0) ?> active leads · <?=e($defaultCurrency)?></span></div><p class="muted small">Unweighted estimate, not confirmed revenue. Won and lost leads are excluded. Lead estimates use the workspace default currency.</p></section>
 
-    <div class="content-grid">
-        <section class="panel" id="expense-overview">
-            <div class="panel-head"><div><h2>Expenses this month</h2><p class="muted"><?= e(date('F Y')) ?> · Paid and unpaid business spending</p></div><a href="expenses.php">View all expenses</a></div>
-            <?php if (!$expenseSummary): ?>
-                <div class="empty compact"><span>₹</span><b>No expenses recorded this month</b><p>Record business costs to keep your cash position visible.</p></div>
-            <?php else: ?>
-                <div class="finance-currency-list expense-summary-list">
-                    <?php foreach ($expenseSummary as $expenseRow): ?>
-                        <div>
-                            <strong><?= e($formatDashboardMoney($expenseRow['paid'], $expenseRow['currency'])) ?></strong>
-                            <small><?= e($expenseRow['currency']) ?> · Paid</small>
-                            <span class="muted">Unpaid: <?= e($formatDashboardMoney($expenseRow['unpaid'], $expenseRow['currency'])) ?></span>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-                <p class="muted">Each currency is shown separately. Cancelled expenses are excluded.</p>
-            <?php endif; ?>
-        </section>
-        <section class="panel" id="recent-expenses">
-            <div class="panel-head"><div><h2>Recent expenses</h2><p class="muted">Latest recorded business costs.</p></div><a href="expenses.php">Expense register</a></div>
-            <?php if (!$recentExpenses): ?>
-                <div class="empty compact"><span>₹</span><b>No expense records yet</b><p>Your latest expenses will appear here.</p></div>
-            <?php else: ?>
-                <div class="table-wrap"><table><thead><tr><th>Expense</th><th>Date</th><th>Amount</th><th>Status</th></tr></thead><tbody>
-                <?php foreach ($recentExpenses as $expense): ?>
-                    <tr>
-                        <td><b><?= e($expense['title']) ?></b><small><?= e($expense['category'] ?: ($expense['project_name'] ?: 'General')) ?></small></td>
-                        <td><?= e($expense['spent_on']) ?></td>
-                        <td><?= e($formatDashboardMoney($expense['amount'], $expense['currency'])) ?></td>
-                        <td><span class="pill"><?= e(ucfirst($expense['status'])) ?></span></td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody></table></div>
-            <?php endif; ?>
-        </section>
-    </div>
+    <section class="panel" id="recent-expenses">
+        <div class="panel-head"><div><h2>Expenses in <?=e($periodLabel)?></h2><p class="muted">Business costs recorded in the selected period.</p></div><a href="expenses.php">View all expenses</a></div>
+        <?php $periodExpensesStmt=$pdo->prepare("SELECT title,amount,currency,spent_on,category,status FROM expenses WHERE workspace_id=? AND spent_on BETWEEN ? AND ? AND status<>'cancelled' ORDER BY spent_on DESC,id DESC LIMIT 8");$periodExpensesStmt->execute([$workspaceId,$periodFrom,$periodTo]);$periodExpenses=$periodExpensesStmt->fetchAll();?>
+        <?php if(!$periodExpenses):?><div class="empty compact"><b>No expenses in this period</b><p>Recorded expenses will appear here.</p></div><?php else:?><div class="table-wrap"><table><thead><tr><th>Expense</th><th>Date</th><th>Amount</th><th>Status</th></tr></thead><tbody><?php foreach($periodExpenses as $expense):?><tr><td><b><?=e($expense['title'])?></b><small><?=e($expense['category']?:'General')?></small></td><td><?=e($expense['spent_on'])?></td><td><?=e($formatDashboardMoney($expense['amount'],$expense['currency']))?></td><td><span class="pill"><?=e(ucfirst($expense['status']))?></span></td></tr><?php endforeach;?></tbody></table></div><?php endif;?>
+    </section>
 
     <div class="content-grid">
         <section class="panel" id="projects">
@@ -244,17 +175,7 @@ $flash = get_flash();
         </section>
     </div>
 
-    <section class="panel quick-panel" id="quick-actions">
-        <div class="panel-head"><div><h2>Quick add</h2><p class="muted">Capture important details as they come in.</p></div></div>
-        <div class="quick-grid">
-            <a href="quotations.php">＋ Create quotation</a>
-            <a href="manage.php?module=leads">＋ New lead</a>
-            <a href="manage.php?module=clients">＋ New client</a>
-            <a href="manage.php?module=projects">＋ New project</a>
-            <a href="manage.php?module=tasks">＋ New task</a>
-            <a href="expenses.php">＋ Record expense</a>
-        </div>
-    </section>
+    
 </main>
 </div>
 </body>
