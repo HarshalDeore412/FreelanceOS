@@ -15,7 +15,7 @@ function email_encode_header(string $value): string {
 function email_encrypt_password(string $plain): string {
     global $config;
     $keyText = (string)($config['app']['mail_encryption_key'] ?? getenv('FREELANCEOS_MAIL_KEY') ?: '');
-    if (strlen($keyText) < 32) throw new RuntimeException('SMTP password encryption is not configured. Add a 32+ character app.mail_encryption_key to config/config.php.');
+    if (strlen($keyText) < 32 || str_contains($keyText, 'replace-with-')) throw new RuntimeException('SMTP password encryption is not configured. Add a 32+ character app.mail_encryption_key to config/config.php.');
     $key = hash('sha256', $keyText, true);
     $iv = random_bytes(12); $tag = '';
     $cipher = openssl_encrypt($plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
