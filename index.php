@@ -34,6 +34,30 @@ foreach ($financeRows as &$financeRow) {
 }
 unset($financeRow);
 
+// Expense overview: paid and unpaid spending for the current calendar month.
+// Keep amounts grouped by currency; never add unlike currencies together.
+$monthStart = date('Y-m-01');
+$nextMonthStart = date('Y-m-01', strtotime('+1 month'));
+$expenseSummaryStmt = $pdo->prepare("SELECT currency,
+    SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END) AS paid,
+    SUM(CASE WHEN status = 'unpaid' THEN amount ELSE 0 END) AS unpaid,
+    COUNT(*) AS records
+FROM expenses
+WHERE workspace_id = ? AND status IN ('paid','unpaid')
+  AND spent_on >= ? AND spent_on < ?
+GROUP BY currency ORDER BY currency");
+$expenseSummaryStmt->execute([$workspaceId, $monthStart, $nextMonthStart]);
+$expenseSummary = $expenseSummaryStmt->fetchAll();
+
+$recentExpensesStmt = $pdo->prepare("SELECT e.id, e.title, e.vendor, e.amount, e.currency,
+    e.spent_on, e.category, e.status, p.name AS project_name
+FROM expenses e
+LEFT JOIN projects p ON p.id = e.project_id AND p.workspace_id = e.workspace_id
+WHERE e.workspace_id = ? AND e.status <> 'cancelled'
+ORDER BY e.spent_on DESC, e.id DESC LIMIT 5");
+$recentExpensesStmt->execute([$workspaceId]);
+$recentExpenses = $recentExpensesStmt->fetchAll();
+
 $formatDashboardMoney = static function ($amount, $currency) {
     $symbols = ['INR' => '₹', 'USD' => '$', 'GBP' => '£', 'EUR' => '€', 'AUD' => 'A$'];
     $symbol = $symbols[$currency] ?? ($currency . ' ');
@@ -74,7 +98,7 @@ $flash = get_flash();
 <aside class="sidebar">
     <a class="brand" href="index.php"><span class="brand-mark">F</span><span>FreelanceOS<small>WORKSPACE</small></span></a>
     <nav>
-        <a class="active" href="index.php">▦ <span>Overview</span></a>
+        <a class="active" href="index.php">▦ <span>Dashboard</span></a>
         <a href="manage.php?module=leads">◎ <span>Leads</span></a>
         <a href="manage.php?module=clients">♙ <span>Clients</span></a>
         <a href="manage.php?module=projects">▤ <span>Projects</span></a>
@@ -156,6 +180,43 @@ $flash = get_flash();
     </section>
 
     <div class="content-grid">
+        <section class="panel" id="expense-overview">
+            <div class="panel-head"><div><h2>Expenses this month</h2><p class="muted"><?= e(date('F Y')) ?> · Paid and unpaid business spending</p></div><a href="expenses.php">View all expenses</a></div>
+            <?php if (!$expenseSummary): ?>
+                <div class="empty compact"><span>₹</span><b>No expenses recorded this month</b><p>Record business costs to keep your cash position visible.</p></div>
+            <?php else: ?>
+                <div class="finance-currency-list expense-summary-list">
+                    <?php foreach ($expenseSummary as $expenseRow): ?>
+                        <div>
+                            <strong><?= e($formatDashboardMoney($expenseRow['paid'], $expenseRow['currency'])) ?></strong>
+                            <small><?= e($expenseRow['currency']) ?> · Paid</small>
+                            <span class="muted">Unpaid: <?= e($formatDashboardMoney($expenseRow['unpaid'], $expenseRow['currency'])) ?></span>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+                <p class="muted">Each currency is shown separately. Cancelled expenses are excluded.</p>
+            <?php endif; ?>
+        </section>
+        <section class="panel" id="recent-expenses">
+            <div class="panel-head"><div><h2>Recent expenses</h2><p class="muted">Latest recorded business costs.</p></div><a href="expenses.php">Expense register</a></div>
+            <?php if (!$recentExpenses): ?>
+                <div class="empty compact"><span>₹</span><b>No expense records yet</b><p>Your latest expenses will appear here.</p></div>
+            <?php else: ?>
+                <div class="table-wrap"><table><thead><tr><th>Expense</th><th>Date</th><th>Amount</th><th>Status</th></tr></thead><tbody>
+                <?php foreach ($recentExpenses as $expense): ?>
+                    <tr>
+                        <td><b><?= e($expense['title']) ?></b><small><?= e($expense['category'] ?: ($expense['project_name'] ?: 'General')) ?></small></td>
+                        <td><?= e($expense['spent_on']) ?></td>
+                        <td><?= e($formatDashboardMoney($expense['amount'], $expense['currency'])) ?></td>
+                        <td><span class="pill"><?= e(ucfirst($expense['status'])) ?></span></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody></table></div>
+            <?php endif; ?>
+        </section>
+    </div>
+
+    <div class="content-grid">
         <section class="panel" id="projects">
             <div class="panel-head"><div><h2>Recent projects</h2><p class="muted">Keep an eye on delivery.</p></div><a href="manage.php?module=projects">View projects</a></div>
             <?php if (!$projects): ?>
@@ -191,6 +252,7 @@ $flash = get_flash();
             <a href="manage.php?module=clients">＋ New client</a>
             <a href="manage.php?module=projects">＋ New project</a>
             <a href="manage.php?module=tasks">＋ New task</a>
+            <a href="expenses.php">＋ Record expense</a>
         </div>
     </section>
 </main>
