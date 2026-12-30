@@ -56,8 +56,6 @@ function email_build_mime(string $fromName, string $fromEmail, ?string $replyTo,
     $headers = [
         'MIME-Version: 1.0',
         'From: ' . email_encode_header($fromName) . ' <' . $fromEmail . '>',
-        'To: <' . $toEmail . '>',
-        'Subject: ' . email_encode_header($subject),
         'Date: ' . date(DATE_RFC2822),
         'Message-ID: <' . bin2hex(random_bytes(16)) . '@' . (parse_url('https://' . ($_SERVER['HTTP_HOST'] ?? 'localhost'), PHP_URL_HOST) ?: 'localhost') . '>',
         'Content-Type: multipart/alternative; boundary="' . $boundary . '"',
@@ -97,6 +95,7 @@ function email_send_smtp(array $settings, string $to, string $subject, string $h
         email_smtp_command($socket, 'RCPT TO:<' . $to . '>', [250, 251]);
         email_smtp_command($socket, 'DATA', [354]);
         [$headers, $body] = email_build_mime((string)$settings['from_name'], (string)$settings['from_email'], $settings['reply_to'] ?: null, $to, $subject, $html, $text);
+        $headers = 'To: <' . $to . ">\r\nSubject: " . email_encode_header($subject) . "\r\n" . $headers;
         $message = $headers . "\r\n\r\n" . $body;
         $message = preg_replace('/\r?\n\./', "\r\n..", $message);
         if (fwrite($socket, $message . "\r\n.\r\n") === false) throw new RuntimeException('Could not submit the email to the SMTP server.');
@@ -121,5 +120,5 @@ function email_send_message(array $settings, string $to, string $subject, string
 }
 function email_log(PDO $pdo, int $workspaceId, string $to, ?string $name, string $subject, ?string $template, string $relatedType, ?int $relatedId, string $transport, string $status, ?string $error = null): void {
     $stmt = $pdo->prepare('INSERT INTO email_logs (workspace_id,recipient_email,recipient_name,subject,template_key,related_type,related_id,transport,status,error_message,sent_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
-    $stmt->execute([$workspaceId, strtolower($to), $name, mb_substr($subject, 0, 220), $template, $relatedType, $relatedId, $transport, $status, $error ? mb_substr($error, 0, 500) : null, (int)($_SESSION['user_id'] ?? 0) ?: null]);
+    $stmt->execute([$workspaceId, strtolower($to), $name, substr($subject, 0, 220), $template, $relatedType, $relatedId, $transport, $status, $error ? substr($error, 0, 500) : null, (int)($_SESSION['user_id'] ?? 0) ?: null]);
 }
