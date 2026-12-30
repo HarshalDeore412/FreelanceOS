@@ -71,7 +71,7 @@ $clientAddress=array_filter([($client['address']??null),($client['email']??null)
 <div class="quotation-actions">
 <a class="btn secondary" href="quotations.php">← Back to quotations</a>
 <div class="quotation-actions-right">
-<span class="quotation-status"><?=e($q['status'])?></span>
+<span class="quotation-status"><?=e($q['status'])?></span><?php if(can('create')):?><a class="btn secondary" href="email.php?type=quotation&amp;id=<?=$id?>">✉ Email quotation</a><?php endif;?>
 <?php if($q['status']==='draft'&&can('update')):?>
 <a class="btn secondary" href="quotation_edit.php?id=<?=$id?>">Edit quotation</a>
 <?php endif;?>
