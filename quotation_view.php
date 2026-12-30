@@ -51,19 +51,7 @@ $clientAddress=array_filter([($client['address']??null),($client['email']??null)
 <script defer src="assets/js/app.js"></script></head>
 <body>
 <div class="layout">
-<aside class="sidebar">
-<a class="brand" href="index.php"><?=business_brand_mark_html()?><span>FreelanceOS<small>WORKSPACE</small></span></a>
-<nav>
-<a href="index.php">▦ <span>Dashboard</span></a>
-<a href="manage.php?module=leads">◎ <span>Leads</span></a>
-<a href="manage.php?module=clients">♙ <span>Clients</span></a>
-<a href="manage.php?module=projects">▤ <span>Projects</span></a>
-<a href="manage.php?module=tasks">☑ <span>Tasks</span></a>
-<a class="active" href="quotations.php">▧ <span>Quotations</span></a>
-<a href="invoices.php">▤ <span>Invoices</span></a>
-<a href="expenses.php">₹ <span>Expenses</span></a><a href="reports.php">▥ <span>Reports</span></a><a href="email.php">✉ <span>Mail Center</span></a>
-</nav>
-</aside>
+<?php render_app_sidebar(); ?>
 <main class="main">
 <header class="topbar">
 <div><p class="eyebrow">BILLING / QUOTATION</p><h1><?=e($q['quotation_number'])?></h1><p class="muted"><?=e(ucfirst($q['status']))?></p></div>
