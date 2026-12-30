@@ -4,6 +4,9 @@ require_login();
 require_permission('manage_workspace');
 
 $workspaceId = current_workspace_id();
+$workspaceStmt = $pdo->prepare('SELECT name FROM workspaces WHERE id=? LIMIT 1');
+$workspaceStmt->execute([$workspaceId]);
+$workspaceName = (string)($workspaceStmt->fetchColumn() ?: ($_SESSION['workspace_name'] ?? 'FreelanceOS'));
 $currencies = ['INR','USD','GBP','EUR','AUD'];
 $countries = ['IN'=>'India','US'=>'United States','GB'=>'United Kingdom','AU'=>'Australia','CA'=>'Canada','AE'=>'United Arab Emirates','SG'=>'Singapore','ZZ'=>'Other'];
 $taxTypes = ['unregistered'=>'Not registered','regular'=>'Regular GST','composition'=>'Composition GST','other'=>'Other / foreign tax registration'];
@@ -38,6 +41,7 @@ $taxDefinitions = [
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $data = [
+        'workspace_name' => trim((string)($_POST['workspace_name'] ?? $workspaceName)),
         'legal_name' => trim((string)($_POST['legal_name'] ?? '')),
         'display_name' => trim((string)($_POST['display_name'] ?? '')),
         'email' => trim((string)($_POST['email'] ?? '')),
@@ -66,7 +70,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'default_tax_inclusive' => isset($_POST['default_tax_inclusive']) ? 1 : 0,
     ];
 
-    if ($data['legal_name'] === '' || $data['display_name'] === '') $error = 'Legal name and display name are required.';
+    if ($data['workspace_name'] === '') $error = 'Workspace name is required.';
+    elseif (strlen($data['workspace_name']) > 160) $error = 'Workspace name must be 160 characters or fewer.';
+    elseif ($data['legal_name'] === '' || $data['display_name'] === '') $error = 'Legal name and display name are required.';
     elseif (strlen($data['legal_name']) > 180 || strlen($data['display_name']) > 180) $error = 'Business names must be 180 characters or fewer.';
     elseif ($data['email'] !== '' && !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) $error = 'Enter a valid business email address.';
     elseif ($data['website'] !== '' && (!filter_var($data['website'], FILTER_VALIDATE_URL) || !in_array(strtolower((string)parse_url($data['website'], PHP_URL_SCHEME)), ['http','https'], true))) $error = 'Website must be a valid http or https URL.';
@@ -118,6 +124,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($error === '') {
         try {
             $pdo->beginTransaction();
+            $workspaceUpdate = $pdo->prepare('UPDATE workspaces SET name=? WHERE id=?');
+            $workspaceUpdate->execute([$data['workspace_name'], $workspaceId]);
             $sql = 'UPDATE business_profiles SET legal_name=?,display_name=?,email=?,phone=?,website=?,address_line1=?,address_line2=?,city=?,state_region=?,state_code=?,postal_code=?,country_code=?,gstin=?,pan=?,tax_registration_type=?,default_currency=?,reporting_currency=?,timezone=?,financial_year_start_month=?,financial_year_start_day=?,invoice_prefix=?,next_invoice_number=?,quotation_prefix=?,next_quotation_number=?,default_payment_terms_days=?,default_tax_inclusive=?,logo_path=? WHERE workspace_id=?';
             $stmt = $pdo->prepare($sql);
             $stmt->execute([
@@ -132,6 +140,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($taxInput as $code => $tax) $upsertTax->execute([$workspaceId,$code,$tax['label'],$tax['rate'],$tax['active']]);
             log_activity($pdo, 'update_settings', 'business_profile', (int)$profile['id'], 'Updated business and billing settings');
             $pdo->commit();
+            $_SESSION['workspace_name'] = $data['workspace_name'];
+            $workspaceName = $data['workspace_name'];
             if ($oldLogoPath !== '' && $oldLogoPath !== $logoPath && preg_match('#^uploads/business-logos/[a-f0-9]{32}\\.(?:png|jpe?g|webp)$#i', $oldLogoPath)) {
                 $oldAbsolute = dirname(__DIR__) . '/' . $oldLogoPath;
                 if (is_file($oldAbsolute)) @unlink($oldAbsolute);
@@ -164,10 +174,12 @@ function settingsField(string $label, string $name, mixed $value, string $type='
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Business settings · FreelanceOS</title><link rel="stylesheet" href="assets/css/app.css"><script defer src="assets/js/app.js"></script></head>
 <body><div class="layout">
 <?php render_app_sidebar(); ?>
-<main class="main"><header class="topbar"><div><p class="eyebrow"><?=e($_SESSION['workspace_name'] ?? 'WORKSPACE')?> / CONFIGURATION</p><h1>Business settings</h1><p class="muted">Set up your business identity and billing defaults before creating quotations and invoices.</p></div></header>
+<main class="main"><header class="topbar"><div><p class="eyebrow"><?=e($_SESSION['workspace_name'] ?? 'WORKSPACE')?> / CONFIGURATION</p><h1>Workspace &amp; business settings</h1><p class="muted">Edit your workspace name, business identity and billing defaults before creating quotations and invoices.</p></div></header>
 <?php if($flash):?><div class="alert" role="status"><?=e($flash['message'])?></div><?php endif;?><?php if($error):?><div class="alert error" role="alert"><?=e($error)?></div><?php endif;?>
 <form method="post" enctype="multipart/form-data">
 <input type="hidden" name="_csrf" value="<?=e(csrf_token())?>">
+<section class="panel settings-section"><div class="panel-head"><div><h2>Workspace details</h2><p class="muted">This is the workspace name shown in the sidebar, dashboard and document branding. It is separate from your legal and display business names.</p></div></div><div class="form-grid">
+<?php settingsField('Workspace name','workspace_name',$workspaceName,'text',true,'This name will appear on quotations, invoices and email communications.');?></div></section>
 <section class="panel settings-section"><div class="panel-head"><div><h2>Business identity</h2><p class="muted">These details will appear on future quotations and invoices.</p></div></div><div class="form-grid">
 <div class="field wide"><label for="business_logo">Business logo</label><input id="business_logo" name="business_logo" type="file" accept="image/png,image/jpeg,image/webp"><small class="logo-upload-help">PNG, JPG or WebP · maximum 2 MB · maximum 3000 × 3000 pixels. Used across your workspace, quotations, invoices and email branding.</small></div>
 <?php if (!empty($profile['logo_path'])): ?><div class="field wide"><div class="business-logo-preview"><img src="<?=e($profile['logo_path'])?>" alt="Current business logo"><label class="check-field"><input type="checkbox" name="remove_logo" value="1"> Remove current logo (unless replaced by a new upload)</label></div></div><?php endif; ?>
