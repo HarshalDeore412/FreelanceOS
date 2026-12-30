@@ -103,9 +103,10 @@ function email_generate_document_pdf(array $document): string {
     $pdf .= "trailer\n<< /Size " . ($max + 1) . " /Root 1 0 R >>\nstartxref\n" . $xref . "\n%%EOF";
     return $pdf;
 }
-function email_build_mime(string $fromName, string $fromEmail, ?string $replyTo, string $toEmail, string $subject, string $html, string $text, array $attachments = []): array {
+function email_build_mime(string $fromName, string $fromEmail, ?string $replyTo, string $toEmail, string $subject, string $html, string $text, array $attachments = [], array $inlineAssets = []): array {
     $mixedBoundary = '=_FreelanceOS_Mixed_' . bin2hex(random_bytes(18));
     $altBoundary = '=_FreelanceOS_Alt_' . bin2hex(random_bytes(18));
+    $relatedBoundary = '=_FreelanceOS_Related_' . bin2hex(random_bytes(18));
     $messageDomain = substr(strrchr($fromEmail, '@') ?: '@localhost', 1);
     $headers = [
         'MIME-Version: 1.0',
@@ -120,7 +121,22 @@ function email_build_mime(string $fromName, string $fromEmail, ?string $replyTo,
     $body .= '--' . $altBoundary . "\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($text));
     $body .= '--' . $altBoundary . "\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html));
     $body .= '--' . $altBoundary . "--\r\n";
+    foreach ($inlineAssets as $asset) {
+        $cid = preg_replace('/[^A-Za-z0-9._-]/', '', (string)($asset['cid'] ?? ''));
+        $contentType = (string)($asset['content_type'] ?? '');
+        $content = (string)($asset['content'] ?? '');
+        if ($cid === '' || !preg_match('#^image/(?:png|jpeg|webp)$#i', $contentType) || $content === '') continue;
+        $filename = preg_replace('/[^A-Za-z0-9._-]/', '_', (string)($asset['filename'] ?? 'business-logo')) ?: 'business-logo';
+        $body .= '--' . $relatedBoundary . "\r\n";
+        $body .= 'Content-Type: ' . $contentType . '; name="' . $filename . '"' . "\r\n";
+        $body .= "Content-Transfer-Encoding: base64\r\n";
+        $body .= 'Content-ID: <' . $cid . '>' . "\r\n";
+        $body .= 'Content-Disposition: inline; filename="' . $filename . '"' . "\r\n\r\n";
+        $body .= chunk_split(base64_encode($content));
+    }
+    $body .= '--' . $relatedBoundary . "--\r\n";
     foreach ($attachments as $attachment) {
+        if (!isset($attachment['content']) || !is_string($attachment['content']) || $attachment['content'] === '') continue;
         $filename = preg_replace('/[^A-Za-z0-9._-]/', '_', (string)($attachment['filename'] ?? 'attachment.bin')) ?: 'attachment.bin';
         $contentType = (string)($attachment['content_type'] ?? 'application/octet-stream');
         if (!preg_match('#^[a-z0-9.+-]+/[a-z0-9.+-]+$#i', $contentType)) $contentType = 'application/octet-stream';
@@ -134,7 +150,7 @@ function email_build_mime(string $fromName, string $fromEmail, ?string $replyTo,
     $body .= '--' . $mixedBoundary . "--\r\n";
     return [implode("\r\n", $headers), $body];
 }
-function email_send_smtp(array $settings, string $to, string $subject, string $html, string $text, array $attachments = []): void {
+function email_send_smtp(array $settings, string $to, string $subject, string $html, string $text, array $attachments = [], array $inlineAssets = []): void {
     $host = trim((string)$settings['smtp_host']); $port = (int)$settings['smtp_port']; $security = (string)$settings['smtp_security'];
     if ($host === '' || !preg_match('/^(?=.{1,190}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/', $host) || $port < 1 || $port > 65535) throw new RuntimeException('SMTP host or port is invalid.');
     $target = ($security === 'ssl' ? 'ssl://' : 'tcp://') . $host . ':' . $port;
@@ -162,7 +178,7 @@ function email_send_smtp(array $settings, string $to, string $subject, string $h
         email_smtp_command($socket, 'MAIL FROM:<' . $settings['from_email'] . '>', [250]);
         email_smtp_command($socket, 'RCPT TO:<' . $to . '>', [250, 251]);
         email_smtp_command($socket, 'DATA', [354]);
-        [$headers, $body] = email_build_mime((string)$settings['from_name'], (string)$settings['from_email'], $settings['reply_to'] ?: null, $to, $subject, $html, $text, $attachments);
+        [$headers, $body] = email_build_mime((string)$settings['from_name'], (string)$settings['from_email'], $settings['reply_to'] ?: null, $to, $subject, $html, $text, $attachments, $inlineAssets);
         $headers = 'To: <' . $to . ">\r\nSubject: " . email_encode_header($subject) . "\r\n" . $headers;
         $message = $headers . "\r\n\r\n" . $body;
         $message = preg_replace('/\r?\n\./', "\r\n..", $message);
@@ -171,17 +187,17 @@ function email_send_smtp(array $settings, string $to, string $subject, string $h
         try { email_smtp_command($socket, 'QUIT', [221]); } catch (Throwable $ignored) {}
     } finally { fclose($socket); }
 }
-function email_send_message(array $settings, string $to, string $subject, string $html, string $text, array $attachments = []): string {
+function email_send_message(array $settings, string $to, string $subject, string $html, string $text, array $attachments = [], array $inlineAssets = []): string {
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) throw new RuntimeException('Recipient email address is invalid.');
     $subject = email_header_value($subject);
     if ($subject === '' || strlen($subject) > 220) throw new RuntimeException('Subject is required and must be 220 characters or fewer.');
     $from = strtolower(trim((string)$settings['from_email']));
     if (!filter_var($from, FILTER_VALIDATE_EMAIL)) throw new RuntimeException('Configure a valid sender email address first.');
     if ((string)$settings['transport'] === 'smtp') {
-        email_send_smtp($settings, $to, $subject, $html, $text, $attachments);
+        email_send_smtp($settings, $to, $subject, $html, $text, $attachments, $inlineAssets);
         return 'smtp';
     }
-    [$headers, $body] = email_build_mime((string)$settings['from_name'], $from, $settings['reply_to'] ?: null, $to, $subject, $html, $text, $attachments);
+    [$headers, $body] = email_build_mime((string)$settings['from_name'], $from, $settings['reply_to'] ?: null, $to, $subject, $html, $text, $attachments, $inlineAssets);
     $ok = mail($to, email_encode_header($subject), $body, $headers, '-f' . $from);
     if (!$ok) throw new RuntimeException('PHP mail() returned false. Check the server mail transport configuration.');
     return 'mail';
